@@ -215,6 +215,22 @@ let S;
 try{S=JSON.parse(localStorage.getItem("sydney-prep-v1"))||seed()}catch(e){S=seed()}
 const save=()=>{try{localStorage.setItem("sydney-prep-v1",JSON.stringify(S))}catch(e){}};
 let view="home",detailIdx=null,spendFilter=null,moneyForm=null;
+const hist=[];
+function go(v){if(v===view)return;hist.push(view);view=v;try{history.pushState({v},"")}catch(e){}render()}
+function goBack(){if(!hist.length)return;try{history.back()}catch(e){view=hist.pop()||"home";render()}}
+window.addEventListener("popstate",()=>{view=hist.pop()||"home";render()});
+let swipe=null,suppressClick=false;
+document.addEventListener("touchstart",e=>{const t=e.touches[0];
+  swipe=(t.clientX<28&&hist.length)?{x:t.clientX,y:t.clientY,dx:0}:null},{passive:true});
+document.addEventListener("touchmove",e=>{if(!swipe)return;const t=e.touches[0];
+  swipe.dx=t.clientX-swipe.x;const dy=Math.abs(t.clientY-swipe.y);
+  if(swipe.dx>0&&dy<80){const app=$("#app");app.style.transition="none";
+    app.style.transform="translateX("+Math.min(swipe.dx,140)+"px)"}},{passive:true});
+document.addEventListener("touchend",()=>{if(!swipe)return;const app=$("#app");
+  app.style.transition="transform .18s";app.style.transform="";
+  if(swipe.dx>70){suppressClick=true;setTimeout(()=>suppressClick=false,350);goBack()}
+  swipe=null});
+document.addEventListener("touchcancel",()=>{swipe=null;const app=$("#app");app.style.transform=""});
 const allSteps=()=>S.goals.flatMap(g=>g.steps.map(s=>({...s,goal:g})));
 const nextStep=()=>allSteps().find(s=>!s.done);
 const balance=()=>S.records.reduce((a,r)=>a+r.amount,0);
@@ -336,7 +352,7 @@ function vPlay(){const t=todaysPlay();
  <div class="small" style="margin-top:10px">new ones at 9:00. <button data-go="favorites" style="background:none;border:0;text-decoration:underline;cursor:pointer;padding:0">favorites (${S.favs.length}) →</button></div>
  ${t.places.map((p,i)=>`<div class="place" data-place="${t.placeIdx[i]}">${favBtn("p"+t.placeIdx[i])}<div class="name">${esc(p[0])}</div><div class="line">${esc(p[1])}</div><div class="small">${esc(p[3])} · ${esc(p[4])}</div></div>`).join("")}
  <div class="trivia">${favBtn("t"+t.triviaIdx)}<div class="small">trivia</div><div class="en">${esc(t.trivia[0])}</div><div class="jp">${esc(t.trivia[1])}</div></div>`}
-function vDetail(){const p=PLACES[detailIdx];if(!p){view="play";return render()}
+function vDetail(){const p=PLACES[detailIdx];if(!p){go("play");return}
  const q=encodeURIComponent(p[0]+" "+p[3]+" sydney");
  $("#app").innerHTML=`<button class="back" data-go="play">← play</button>
  <div class="detail-name">${esc(p[0])}</div>
@@ -370,10 +386,11 @@ function vAch(){const steps=allSteps(),done=steps.filter(s=>s.done),total=steps.
  ${latest?`<div class="small" style="color:#888">latest</div><div style="font-size:22px">${esc(latest.en)} <span style="color:#6b6bff">${shortDate(latest.date)}</span></div>`:""}
  ${ns?`<div class="small" style="color:#888;margin-top:22px">next</div><div style="font-size:22px;opacity:.55">${esc(ns.en)}</div>`:`<div style="font-size:22px;margin-top:22px">nothing left. go.</div>`}`}
 document.addEventListener("click",e=>{
- const go=e.target.closest("[data-go]");if(go){view=go.dataset.go;render();return}
+ if(suppressClick)return;
+ const goEl=e.target.closest("[data-go]");if(goEl){go(goEl.dataset.go);return}
  const fav=e.target.closest("[data-fav]");if(fav){e.stopPropagation();const id=fav.dataset.fav;
   S.favs=S.favs.includes(id)?S.favs.filter(x=>x!==id):[...S.favs,id];save();render();return}
- const pl=e.target.closest("[data-place]");if(pl){detailIdx=+pl.dataset.place;view="detail";render();return}
+ const pl=e.target.closest("[data-place]");if(pl){detailIdx=+pl.dataset.place;go("detail");return}
  const cat=e.target.closest("[data-cat]");if(cat){spendFilter=cat.dataset.cat;render();return}
  const delRec=e.target.closest("[data-del-rec]");if(delRec){if(confirm("delete this record?")){S.records=S.records.filter(r=>r.id!==delRec.dataset.delRec);save();render()}return}
  const addStep=e.target.closest("[data-add-step]");if(addStep){const g=S.goals.find(x=>x.id===addStep.dataset.addStep);
