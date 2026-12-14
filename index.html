@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>sydney.</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--blue:#0000ee;--black:#000;--grey:#8a8a8a;--line:#000}
+html,body{margin:0;padding:0;background:#fff;color:#000}
+body{font-family:Helvetica,Arial,"Hiragino Kaku Gothic ProN",sans-serif;font-weight:700;letter-spacing:-.02em}
+button,input,select{font:inherit}
+#app{max-width:520px;margin:0 auto;min-height:100dvh;position:relative;padding:22px 20px 96px;overflow-x:hidden}
+#app.dark{background:#000;color:#fff;margin:0 auto}
+body:has(#app.dark){background:#000}
+.coord{text-align:right;font-size:13px;margin-bottom:34px}
+.sentence{font-size:28px;line-height:1.08;max-width:75%}
+.small{font-size:12px;color:var(--grey);font-weight:700}
+.jp{font-size:12px;font-weight:600;color:#555;letter-spacing:0;margin-top:3px}
+.dark .jp{color:#aaa}
+h1{font-size:34px;line-height:1.02;margin:0 0 8px;text-transform:lowercase}
+h2{font-size:20px;margin:28px 0 10px;text-transform:lowercase}
+.days{font-size:148px;line-height:.85;text-align:right;margin:26px -28px 0 0;letter-spacing:-.06em}
+.days-label{text-align:right;font-size:20px;margin-right:2px}
+.blackbar{background:#000;color:#fff;padding:14px 16px;margin:34px 0 0 64px;font-size:17px}
+.next{margin-top:38px}
+.next .en{font-size:24px;line-height:1.12}
+.ach-entry{display:block;margin:44px 0 0 auto;width:72%;background:#fff;border:3px solid #000;padding:16px;text-align:left;font-size:19px;cursor:pointer}
+.ach-entry span{color:var(--blue)}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(520px,100%);background:#fff;border-top:3px solid #000;display:flex;align-items:stretch;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:15px 2px;font-size:15px;cursor:pointer;text-transform:lowercase}
+nav button.on{color:var(--blue);text-decoration:underline;text-underline-offset:4px}
+nav button.home-sq{flex:0 0 52px;display:flex;align-items:center;justify-content:center}
+nav button.home-sq i{display:block;width:18px;height:18px;background:#000}
+nav.darknav{background:#000;border-top-color:#fff;color:#fff}
+nav.darknav button{color:#fff}
+nav.darknav button.on{color:#6b6bff}
+nav.darknav button.home-sq i{background:#fff}
+.goal{margin:0 0 44px}
+.goal-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.goal-title{font-size:26px;line-height:1.05;text-transform:lowercase}
+.goal-title .num{color:var(--blue)}
+.bar{height:14px;border:3px solid #000;position:relative;margin:12px 0 6px;background:#fff}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--blue)}
+.bar .ideal{position:absolute;top:-7px;bottom:-7px;width:4px;background:#000}
+.route{margin:18px 0 0 10px;border-left:3px solid #ddd;padding-left:26px;position:relative}
+.step{position:relative;padding:9px 0;cursor:pointer}
+.step .sq{position:absolute;left:-37px;top:12px;width:19px;height:19px;border:3px solid #000;background:#fff}
+.step.done .sq{background:var(--blue);border-color:var(--blue)}
+.step.done .en{text-decoration:line-through}
+.step.current .en{font-size:23px;color:var(--blue);text-decoration:underline;text-underline-offset:4px}
+.step.future{opacity:.38}
+.step .en{font-size:18px;line-height:1.15}
+.step .meta{font-size:11px;color:var(--grey);margin-top:2px}
+.step .now{color:var(--blue)}
+.step .tools{position:absolute;right:0;top:8px;font-size:12px;color:var(--grey)}
+.step .tools button{background:none;border:0;color:var(--grey);padding:2px 4px;cursor:pointer}
+.addbtn{display:block;width:100%;background:#fff;border:3px solid #000;padding:13px;margin-top:14px;font-size:16px;cursor:pointer;text-align:left}
+.addbtn.offset{width:78%;margin-left:auto}
+.bluebtn{background:var(--blue);color:#fff;border:3px solid var(--blue);padding:14px;font-size:17px;cursor:pointer}
+.whitebtn{background:#fff;color:#000;border:3px solid #000;padding:14px;font-size:17px;cursor:pointer}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.aud{font-size:76px;line-height:.95;letter-spacing:-.05em;margin:20px -10px 0 0;text-align:right}
+.aud small{font-size:24px;letter-spacing:-.02em}
+.scale{height:20px;border:3px solid #000;position:relative;margin:34px 0 8px}
+.scale .fill{position:absolute;left:0;top:0;bottom:0;background:var(--blue)}
+.scale .proof{position:absolute;top:-10px;bottom:-10px;width:5px;background:#000}
+.scale-labels{display:flex;justify-content:space-between;font-size:12px}
+.panel{border:3px solid #000;padding:16px;margin-top:18px}
+.panel label{display:block;font-size:13px;margin:12px 0 5px}
+.panel input,.panel select{width:100%;border:0;border-bottom:3px solid #000;padding:8px 2px;font-size:20px;background:#fff;border-radius:0;outline:none}
+.rec{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #ddd;align-items:baseline}
+.rec .amt{white-space:nowrap}
+.rec .amt.minus{color:var(--blue)}
+.rec button{background:none;border:0;color:var(--grey);cursor:pointer}
+.catrow{padding:12px 0;border-bottom:1px solid #ddd;cursor:pointer}
+.catbar{height:12px;background:#eee;margin-top:7px;position:relative}
+.catbar i{position:absolute;left:0;top:0;bottom:0;background:var(--blue)}
+.lug-count{font-size:92px;line-height:.9;text-align:right;margin:14px -14px 0 0;letter-spacing:-.05em}
+.item{display:flex;gap:14px;align-items:flex-start;padding:11px 0;border-bottom:1px solid #e3e3e3;cursor:pointer}
+.item .sq{flex:0 0 22px;width:22px;height:22px;border:3px solid #000;margin-top:2px;background:#fff}
+.item.have .sq{background:var(--blue);border-color:var(--blue)}
+.item.have .en{color:var(--blue)}
+.item.packed .sq{background:#000;border-color:#000}
+.item .en{font-size:18px}
+.item .del{margin-left:auto;background:none;border:0;color:var(--grey);cursor:pointer}
+.packbar{display:block;width:64%;margin:16px 0 0 auto;background:#000;color:#fff;border:0;padding:11px 14px;font-size:15px;text-align:left;cursor:pointer}
+.place{margin:38px 0;cursor:pointer;position:relative;padding-right:52px}
+.place:nth-child(even){margin-left:52px;padding-right:0}
+.place .name{font-size:42px;line-height:.98;letter-spacing:-.04em;text-transform:lowercase}
+.place .line{font-size:16px;margin-top:8px;color:#333}
+.fav{position:absolute;top:2px;right:0;width:30px;height:30px;border:3px solid #000;background:#fff;cursor:pointer;padding:0}
+.place:nth-child(even) .fav{right:auto;left:-46px}
+.fav.on{background:var(--blue);border-color:var(--blue)}
+.trivia{border:3px solid #000;padding:18px;margin:42px 0 0 36px;position:relative}
+.trivia .en{font-size:21px;line-height:1.2;padding-right:40px}
+.trivia .fav{top:14px;right:14px}
+.detail-name{font-size:52px;line-height:.96;letter-spacing:-.04em;text-transform:lowercase;margin:26px 0 18px}
+.detail-jp{font-size:16px;line-height:1.75;font-weight:600;letter-spacing:0}
+.kv{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:11px 0;font-size:15px}
+.maps{display:block;background:#000;color:#fff;text-decoration:none;padding:16px;margin:36px 0 0 56px;font-size:17px}
+.back{background:none;border:0;padding:0;font-size:16px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.glitch{font-size:64px;line-height:.9;letter-spacing:-.05em;position:relative;margin:30px 0}
+.glitch .r{color:#ff2020;position:absolute;left:4px;top:2px;opacity:.75;mix-blend-mode:screen}
+.glitch .b{color:#2020ff;position:absolute;left:-4px;top:-2px;opacity:.9;mix-blend-mode:screen}
+.glitch .w{position:relative}
+.segs{display:flex;gap:4px;margin:26px 0 10px}
+.segs i{flex:1;height:26px;border:2px solid #fff}
+.segs i.on{background:var(--blue);border-color:var(--blue)}
+.mile{padding:12px 0;border-bottom:1px solid #333;display:flex;justify-content:space-between}
+.mile.locked{opacity:.3}
+.mile.unlocked{color:#6b6bff}
+.backup{margin-top:52px;font-size:12px;color:var(--grey)}
+.backup button{background:none;border:0;color:var(--grey);text-decoration:underline;padding:0 8px 0 0;cursor:pointer;font-size:12px}
+.empty{color:var(--grey);padding:18px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<input type="file" id="importFile" accept="application/json" hidden>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const fmt=n=>"¥"+Math.round(n).toLocaleString("en-US");
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const shortDate=s=>s?s.slice(5).replace("-","."):"";
+const PLACES=[
+["wendy whiteley's secret garden","a garden hidden below the harbour bridge.","ハーバーブリッジの真下、ラベンダー・ベイに隠れるようにある庭。ウェンディ・ホワイトリーが荒れ地を何十年もかけて庭にした場所で、観光地というより誰かの執念を見に行く感じ。海が見えるベンチでぼーっとするのが正解。","lavender bay","garden","late afternoon"],
+["glebe markets","saturday flea market, students and second-hand clothes.","土曜だけ開くフリーマーケット。古着、レコード、屋台。シドニー大学の近くなので学生が多く、値段も全体にゆるい。掘り出し物探しというより、週末の空気を吸いに行く場所。","glebe","market","saturday morning"],
+["newtown","king street, record shops and cheap eats.","キング・ストリート沿いにレコード屋、古着屋、安いアジア飯が並ぶ街。シドニーで一番サブカル寄りのエリア。夜はライブハウスも多い。住むなら候補に入るタイプの街。","newtown","area","evening"],
+["bondi to coogee walk","cliff walk, about two hours, all sea.","ボンダイからクージーまで崖沿いを歩く約6kmのコース。ずっと海。泳げるビーチが何度も現れるので、水着を持って途中で入るのがいい。朝か夕方が暑すぎず気持ちいい。","eastern beaches","walk","morning"],
+["white rabbit gallery","contemporary chinese art, free, in chippendale.","チッペンデールにある現代中国アートのギャラリー。入場無料で、展示の質がかなり高い。建物の中のティーハウスも静かでいい。雨の日の逃げ場としても優秀。","chippendale","gallery","rainy day"],
+["marrickville","vietnamese food, breweries, warehouses.","ベトナム料理とクラフトビールの醸造所が集まるエリア。倉庫街っぽさが残っていて、家賃も中心部より安め。バインミーの名店が多い。住む街としても現実的な候補。","inner west","area","lunch"],
+["cockatoo island","an island of old shipyards in the harbour.","港の真ん中にある元造船所の島。フェリーでしか行けない。巨大な倉庫と錆びた機械がそのまま残っていて、写真を撮るには最高。キャンプもできる。","sydney harbour","island","sunny day"],
+["barangaroo reserve","sandstone steps down to the water.","砂岩の段々がそのまま海へ続く公園。シティのすぐ西なのに急に静かになる。夕方の光が石に当たる時間が一番いい。ピクニック勢が多い。","barangaroo","park","sunset"],
+["surry hills","cafes, vintage shops, steep little streets.","カフェと古着屋と小さなギャラリーが坂道に並ぶエリア。バリスタの仕事探しでも名前が出やすい地区。週末のブランチ文化の中心みたいな場所。","surry hills","area","weekend morning"],
+["manly ferry","thirty minutes across the harbour.","サーキュラー・キーからマンリーまで約30分のフェリー。移動手段というよりアトラクション。オペラハウスと橋を海から見るならこれが一番安くて確実。","circular quay","ferry","clear day"],
+["the rocks","oldest streets in sydney, sandstone and pubs.","シドニー最古のエリア。砂岩の建物と古いパブが残る。週末マーケットも立つ。観光地だが、路地に入ると急に静かでいい。","the rocks","area","weekend"],
+["royal botanic garden","lawns, harbour, and bats at dusk.","オペラハウスの隣にある巨大な植物園。芝生で寝転がる人が多い。夕方になるとコウモリが飛び始める。シティで疲れた時の回復スポット。","city","garden","afternoon"],
+["paddington markets","saturday market for local makers.","土曜開催のマーケット。地元作家の服や雑貨が中心で、観光土産っぽくないものが多い。パディントンの街並み自体もテラスハウスが綺麗。","paddington","market","saturday"],
+["balmain","quiet pubs and harbour views.","港に突き出た半島の住宅街。古いパブが多く、観光客は少なめ。ダーリング・ストリートを歩くだけで生活の感じが掴める。","balmain","area","evening"],
+["watsons bay","fish and chips at the harbour entrance.","港の入口にある小さな湾。ドイルズのフィッシュ&チップスが有名。灯台までの崖歩きも短くて気持ちいい。フェリーで行くのが楽しい。","watsons bay","bay","lunch"],
+["enmore theatre","old theatre, good gigs, newtown side.","ニュータウン近くの古い劇場。海外アーティストのライブがよく入る。キャパがちょうどよくて音もいい。好きなバンドが来たら迷わず行く場所。","enmore","venue","gig night"],
+["carriageworks","huge old railway workshops, art and markets.","元鉄道工場を改装した巨大な文化施設。現代アートの展示と土曜のファーマーズマーケット。建物のスケールがとにかく大きい。","eveleigh","arts","saturday"],
+["coogee pavilion","beach, food, and a rooftop.","クージービーチ前の大きな複合施設。屋上から海が見える。泳いだあとにそのままご飯とビール、という流れが完成している。","coogee","beach","after a swim"],
+["bronte baths","ocean pool carved into the rocks.","岩をくり抜いた海水プール。波が入ってくるので普通のプールとは違う感覚。ボンダイ〜クージー散歩の途中の休憩にちょうどいい。","bronte","ocean pool","morning"],
+["sydney fish market","go early, eat oysters standing up.","早朝から開く魚市場。牡蠣や刺身をその場で食べられる。観光客も多いが、朝早い時間は地元の買い出しの空気がある。","pyrmont","market","early morning"],
+["dendy newtown","small cinema, films you actually want to see.","ニュータウンの小さな映画館。単館系や旧作の上映が多い。チケットも比較的安い。雨の日と、なんか映画が見たい夜に。","newtown","cinema","rainy night"],
+["observatory hill","the best free view of the bridge.","橋と港を無料で見下ろせる丘。夕方から夜にかけて人が集まる。ピクニックと写真の定番だが、定番には理由がある。","millers point","view","sunset"],
+["lebanese food in lakemba","ramadan nights aside, the sweets are year-round.","ラケンバはレバノン系の店が集まるエリア。菓子とグリルが本気。中心部からは少し遠いが、食べに行く価値がある。","lakemba","food","evening"],
+["bare island, la perouse","a fort on a rock, connected by a bridge.","橋で渡れる岩の上の要塞。海の色が濃くて、シドニー中心部とは別の場所みたい。夕方の光が強い。","la perouse","island","late afternoon"]
+];
+const TRIVIA=[
+["there are more kangaroos than people in australia.","カンガルーは約5,000万頭、人間は約2,700万人。だいたい2倍いる。"],
+["sydney is not the capital of australia. canberra is.","首都はシドニーじゃなくキャンベラ。シドニーとメルボルンが揉めた結果、間に作られた。"],
+["the sydney opera house roof tiles are self-cleaning.","オペラハウスの白い屋根タイルは雨で汚れが落ちる仕様。100万枚以上ある。"],
+["australians shorten almost everything. afternoon is 'arvo'.","オーストラリア人は単語を縮めるのが好き。afternoon=arvo、barbecue=barbie、sunglasses=sunnies。"],
+["the harbour bridge is nicknamed 'the coathanger'.","ハーバーブリッジの愛称は「コートハンガー」。形がそのまま。"],
+["wombat poop is cube-shaped.","ウォンバットの糞は立方体。転がらないようにするため、という説がある。"],
+["sydney has over 100 beaches.","シドニー市内だけでもビーチは100以上ある。全部行くのは無理。"],
+["coffee order: a 'flat white' was invented in australia or new zealand.","フラットホワイトの発祥はオーストラリアかニュージーランドかで今も揉めている。カフェで働くなら必須の注文。"],
+["the first police force in sydney was made of convicts.","シドニー最初の警察は囚人で構成されていた。植民地の始まり方がすごい。"],
+["it snows more in the australian alps than in switzerland.","オーストラリア・アルプスの降雪面積はスイスより広い。イメージと違う。"],
+["'yeah, nah' means no. 'nah, yeah' means yes.","yeah, nah=いや違う。nah, yeah=うんそう。最初の単語は前置き。"],
+["the great barrier reef is the largest living structure on earth.","グレートバリアリーフは地球最大の生物構造物。宇宙からも見える。"]
+];
+function seed(){return{
+ target:1100000,rate:{value:100,date:""},records:[],favs:[],packing:[],
+ goals:[
+  {id:uid(),en:"collect the money",jp:"お金を集める",ideal:"2026-12-20",steps:[
+   {id:uid(),en:"ask the relatives",jp:"親族に相談する",ideal:"2026-12-15",done:false,date:""},
+   {id:uid(),en:"open a mufg account",jp:"三菱UFJの口座を開設する",ideal:"2026-12-16",done:false,date:""},
+   {id:uid(),en:"gather the money into it",jp:"お金を口座に集める",ideal:"2026-12-19",done:false,date:""},
+   {id:uid(),en:"get the english balance certificate",jp:"英文残高証明を発行する",ideal:"2026-12-20",done:false,date:""}]},
+  {id:uid(),en:"apply for the visa",jp:"ビザを申請する",ideal:"2026-12-31",steps:[
+   {id:uid(),en:"get the family register copy",jp:"戸籍全部事項証明書を取る",ideal:"2026-12-18",done:false,date:""},
+   {id:uid(),en:"prepare the english translation",jp:"英語訳を用意する",ideal:"2026-12-21",done:false,date:""},
+   {id:uid(),en:"check the passport expiry",jp:"パスポートの有効期限を確認する",ideal:"2026-12-21",done:false,date:""},
+   {id:uid(),en:"make an immiaccount",jp:"ImmiAccountを作る",ideal:"2026-12-23",done:false,date:""},
+   {id:uid(),en:"apply for subclass 417 (aud 840)",jp:"subclass 417を申請する",ideal:"2026-12-27",done:false,date:""},
+   {id:uid(),en:"confirm the grant",jp:"許可を確認する",ideal:"2027-02-28",done:false,date:""}]},
+  {id:uid(),en:"prepare to leave",jp:"出発の準備",ideal:"2027-03-10",steps:[
+   {id:uid(),en:"buy the flight",jp:"航空券を買う",ideal:"2027-01-31",done:false,date:""},
+   {id:uid(),en:"get insurance",jp:"保険に入る",ideal:"2027-02-15",done:false,date:""},
+   {id:uid(),en:"book the first place to stay",jp:"最初の宿を取る",ideal:"2027-02-20",done:false,date:""},
+   {id:uid(),en:"prepare a card that works overseas",jp:"海外で使えるカードを用意する",ideal:"2027-03-01",done:false,date:""},
+   {id:uid(),en:"pack the luggage",jp:"荷物を詰める",ideal:"2027-03-10",done:false,date:""}]},
+  {id:uid(),en:"prepare for over there",jp:"向こうの準備",ideal:"2027-03-20",steps:[
+   {id:uid(),en:"decide the sim",jp:"SIMを決める",ideal:"2027-03-12",done:false,date:""},
+   {id:uid(),en:"check how to open a bank account",jp:"銀行口座の開け方を調べる",ideal:"2027-03-15",done:false,date:""},
+   {id:uid(),en:"check how to get a tfn",jp:"TFNの取り方を調べる",ideal:"2027-03-17",done:false,date:""},
+   {id:uid(),en:"check how to find work",jp:"仕事の探し方を調べる",ideal:"2027-03-20",done:false,date:""}]}],
+ luggage:[
+  ["passport","","documents"],["visa grant notice","許可通知を印刷","documents"],["insurance papers","","documents"],["international driving permit","必要な場合","documents"],
+  ["t-shirts x5","","clothes"],["hoodie","","clothes"],["jacket","","clothes"],["jeans x2","","clothes"],["shorts","","clothes"],["underwear x7","","clothes"],["socks x7","","clothes"],["swimwear","","clothes"],["sneakers","","clothes"],["sandals","","clothes"],
+  ["toothbrush","","daily"],["sunscreen","現地でも買える","daily"],["towel","","daily"],["padlock","ホステル用","daily"],["eco bag","","daily"],["water bottle","","daily"],
+  ["phone charger","","electronics"],["power adapter (type i)","オーストラリアはIタイプ","electronics"],["earphones","","electronics"],["power bank","","electronics"],
+  ["backpack","","other"],["suitcase","","other"],["small pouch for documents","","other"]
+ ].map(x=>({id:uid(),name:x[0],jp:x[1],cat:x[2],have:false}))
+}}
+let S;
+try{S=JSON.parse(localStorage.getItem("sydney-prep-v1"))||seed()}catch(e){S=seed()}
+const save=()=>{try{localStorage.setItem("sydney-prep-v1",JSON.stringify(S))}catch(e){}};
+let view="home",detailIdx=null,spendFilter=null,moneyForm=null;
+const allSteps=()=>S.goals.flatMap(g=>g.steps.map(s=>({...s,goal:g})));
+const nextStep=()=>allSteps().find(s=>!s.done);
+const balance=()=>S.records.reduce((a,r)=>a+r.amount,0);
+function daysLeft(){const t=new Date(2027,2,26),n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/86400000)}
+function nav(){const items=[["goals","goals"],["savings","savings"],["luggage","luggage"],["play","play"]];
+ $("#nav").className=view==="achievements"?"darknav":"";
+ $("#nav").innerHTML=`<button class="home-sq" data-go="home" aria-label="home"><i></i></button>`+items.map(x=>`<button data-go="${x[0]}" class="${view===x[0]||(x[0]==="savings"&&view==="spending")||(x[0]==="luggage"&&(view==="shopping"||view==="packing"))||(x[0]==="play"&&(view==="detail"||view==="favorites"))?"on":""}">${x[1]}</button>`).join("")}
+function render(){nav();const app=$("#app");app.className=view==="achievements"?"dark":"";
+ ({home:vHome,goals:vGoals,savings:vSavings,spending:vSpending,luggage:()=>vLuggage(false),shopping:()=>vLuggage(true),packing:vPacking,play:vPlay,detail:vDetail,favorites:vFavs,achievements:vAch}[view]||vHome)();
+ window.scrollTo(0,0)}
+function vHome(){const ns=nextStep(),done=allSteps().filter(s=>s.done).length,total=allSteps().length;
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
+ <div class="sentence">i am going<br>to sydney.</div>
+ <div class="days">${daysLeft()}</div><div class="days-label">days left.</div>
+ <div class="blackbar">2027.03.26</div>
+ <div class="next"><div class="small">next</div>${ns?`<div class="en">${esc(ns.en)}</div><div class="jp">${esc(ns.jp)}</div>`:`<div class="en">nothing. done.</div>`}</div>
+ <button class="ach-entry" data-go="achievements">achievements <span>${done} / ${total}</span> →</button>
+ <div class="backup"><button id="exp">backup ↓</button><button id="imp">restore ↑</button></div>`;
+ $("#exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="sydney-backup.json";a.click()};
+ $("#imp").onclick=()=>$("#importFile").click()}
+$("#importFile").onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{S=JSON.parse(t);save();render()}catch(_){alert("could not read that file.")}})};
+function vGoals(){const today=todayStr();let firstUndone=true;
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div><h1>goals.</h1><div class="small">tap a square when it is done.</div><div style="height:30px"></div>`+
+ S.goals.map((g,gi)=>{const done=g.steps.filter(s=>s.done).length;
+  const idealCount=g.steps.filter(s=>s.ideal&&s.ideal<=today).length;
+  const pct=g.steps.length?done/g.steps.length*100:0,ipct=g.steps.length?idealCount/g.steps.length*100:0;
+  return `<section class="goal"><div class="goal-head"><div class="goal-title"><span class="num">0${gi+1}.</span> ${esc(g.en)}</div><div class="small">${done} / ${g.steps.length}</div></div>
+  <div class="jp">${esc(g.jp)}　ideal ${shortDate(g.ideal)}</div>
+  <div class="bar"><div class="fill" style="width:${pct}%"></div><div class="ideal" style="left:${ipct}%"></div></div>
+  <div class="small">blue = done / black line = ideal pace</div>
+  <div class="route">${g.steps.map(s=>{const cur=!s.done&&firstUndone;if(cur)firstUndone=false;
+   return `<div class="step ${s.done?"done":cur?"current":"future"}" data-step="${g.id}:${s.id}"><div class="sq"></div>
+   <div class="en">${esc(s.en)}</div><div class="jp">${esc(s.jp)}</div>
+   <div class="meta">${cur?'<span class="now">now</span> · ':""}ideal ${shortDate(s.ideal)}${s.done&&s.date?" · done "+shortDate(s.date):""}</div>
+   <div class="tools"><button data-edit-step="${g.id}:${s.id}">edit</button><button data-del-step="${g.id}:${s.id}">×</button></div></div>`}).join("")}</div>
+  <button class="addbtn offset" data-add-step="${g.id}">+ add a step</button></section>`}).join("")+
+ `<button class="addbtn" id="addGoal">+ add a big goal</button>`;
+ $("#addGoal").onclick=()=>{const en=prompt("big goal (english)");if(!en)return;const jp=prompt("日本語（空でも可）")||"";const ideal=prompt("ideal date (yyyy-mm-dd)","2027-03-20")||"";S.goals.push({id:uid(),en,jp,ideal,steps:[]});save();render()}}
+const CATS=["visa","flight","insurance","luggage","stay","other"];
+function moneyPanel(){if(!moneyForm)return"";
+ return `<div class="panel"><div style="font-size:20px">${moneyForm==="add"?"+ add money":"− spend money"}</div>
+ <label>amount (¥)</label><input id="mAmt" type="number" inputmode="numeric" placeholder="100000">
+ ${moneyForm==="spend"?`<label>category</label><select id="mCat">${CATS.map(c=>`<option>${c}</option>`).join("")}</select>`:""}
+ <label>memo</label><input id="mMemo" type="text" placeholder="">
+ <label>date</label><input id="mDate" type="date" value="${todayStr()}">
+ <div class="row2"><button class="bluebtn" id="mSave">save</button><button class="whitebtn" id="mCancel">cancel</button></div></div>`}
+function bindMoney(){if(!moneyForm)return;
+ $("#mCancel").onclick=()=>{moneyForm=null;render()};
+ $("#mSave").onclick=()=>{const v=parseInt($("#mAmt").value,10);if(!v||v<=0)return;
+  S.records.push({id:uid(),amount:moneyForm==="add"?v:-v,memo:$("#mMemo").value.trim(),date:$("#mDate").value||todayStr(),cat:moneyForm==="spend"?$("#mCat").value:""});
+  moneyForm=null;save();render()}}
+function recRow(r){return `<div class="rec"><div><div>${esc(r.memo||(r.amount>0?"added":r.cat||"spent"))}</div><div class="small">${shortDate(r.date)}${r.cat?" · "+esc(r.cat):""}</div></div>
+ <div class="amt ${r.amount<0?"minus":""}">${r.amount<0?"−":"+"}${fmt(Math.abs(r.amount))}</div>
+ <button data-del-rec="${r.id}">×</button></div>`}
+function vSavings(){const b=balance(),aud=b/S.rate.value,proof=5000*S.rate.value;
+ const pct=Math.max(0,Math.min(100,b/S.target*100)),ppct=Math.min(100,proof/S.target*100);
+ const recs=[...S.records].sort((a,c)=>c.date.localeCompare(a.date)).slice(0,8);
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
+ <div class="sentence">this is the money<br>i can prove.</div>
+ <div class="aud"><small>aud</small> ${Math.floor(aud).toLocaleString("en-US")}</div>
+ <div style="text-align:right" class="small">${fmt(b)} now / target ${fmt(S.target)}</div>
+ <div class="scale"><div class="fill" style="width:${pct}%"></div><div class="proof" style="left:${ppct}%"></div></div>
+ <div class="scale-labels"><span>0</span><span>proof line aud 5,000</span><span>target</span></div>
+ <div class="small" style="margin-top:10px">1 aud = ¥${S.rate.value}${S.rate.date?" · "+shortDate(S.rate.date):""} <button id="rateEdit" style="background:none;border:0;text-decoration:underline;color:#8a8a8a;cursor:pointer">fix</button></div>
+ ${moneyPanel()}
+ <h2>records <button data-go="spending" style="float:right;background:none;border:0;text-decoration:underline;cursor:pointer;font-size:16px">spending →</button></h2>
+ ${recs.length?recs.map(recRow).join(""):`<div class="empty">nothing yet. add the first amount.</div>`}
+ <div class="row2"><button class="bluebtn" id="addM">+ add</button><button class="whitebtn" id="spendM">− spend</button></div>`;
+ $("#addM").onclick=()=>{moneyForm="add";render()};
+ $("#spendM").onclick=()=>{moneyForm="spend";render()};
+ $("#rateEdit").onclick=()=>{const v=parseFloat(prompt("1 aud = ¥ ?",S.rate.value));if(v>0){S.rate={value:v,date:todayStr()};save();render()}};
+ bindMoney()}
+function vSpending(){const spends=S.records.filter(r=>r.amount<0);
+ const total=spends.reduce((a,r)=>a-r.amount,0);
+ const byCat=CATS.map(c=>[c,spends.filter(r=>r.cat===c).reduce((a,r)=>a-r.amount,0)]);
+ const max=Math.max(1,...byCat.map(x=>x[1]));
+ const sorted=[...S.records].sort((a,b)=>a.date.localeCompare(b.date));
+ let run=0;const pts=sorted.map(r=>{run+=r.amount;return run});
+ const hi=Math.max(S.target,...pts,1);
+ const line=pts.map((p,i)=>`${pts.length<2?0:i/(pts.length-1)*440},${150-Math.max(0,p)/hi*140}`).join(" ");
+ const list=(spendFilter?spends.filter(r=>r.cat===spendFilter):spends).sort((a,b)=>b.date.localeCompare(a.date));
+ $("#app").innerHTML=`<button class="back" data-go="savings">← savings</button>
+ <h1 style="margin-top:26px">where the<br>money went.</h1>
+ <div class="aud" style="font-size:56px">${fmt(total)}</div><div style="text-align:right" class="small">spent so far</div>
+ <h2>balance</h2>
+ ${pts.length?`<svg viewBox="0 0 440 160" style="width:100%;border-bottom:3px solid #000"><polyline points="${line}" fill="none" stroke="#0000ee" stroke-width="5"/></svg>`:`<div class="empty">no records yet.</div>`}
+ <h2>by category</h2>
+ ${byCat.map(([c,v])=>`<div class="catrow" data-cat="${c}" style="${v?"":"opacity:.35"}"><div style="display:flex;justify-content:space-between"><span>${c}</span><span>${fmt(v)}</span></div><div class="catbar"><i style="width:${v/max*100}%"></i></div></div>`).join("")}
+ <h2>${spendFilter?esc(spendFilter):"all spending"}${spendFilter?' <button id="clearF" style="background:none;border:0;text-decoration:underline;cursor:pointer;font-size:14px">show all</button>':""}</h2>
+ ${list.length?list.map(recRow).join(""):`<div class="empty">nothing here.</div>`}`;
+ const cf=$("#clearF");if(cf)cf.onclick=()=>{spendFilter=null;render()}}
+const LCATS=["documents","clothes","daily","electronics","other"];
+function vLuggage(shopOnly){const have=S.luggage.filter(x=>x.have).length,total=S.luggage.length;
+ const items=shopOnly?S.luggage.filter(x=>!x.have):S.luggage;
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
+ <div class="sentence">${shopOnly?"still to buy.":"things i<br>have."}</div>
+ <div class="lug-count">${shopOnly?total-have:have}<span style="font-size:34px;color:#8a8a8a"> / ${total}</span></div>
+ <div class="bar" style="margin-top:20px"><div class="fill" style="width:${total?have/total*100:0}%"></div></div>
+ ${LCATS.map(c=>{const list=items.filter(x=>x.cat===c);if(!list.length)return"";
+  return `<h2>${c}</h2>`+list.map(x=>`<div class="item ${x.have?"have":""}" data-lug="${x.id}"><div class="sq"></div><div><div class="en">${esc(x.name)}</div>${x.jp?`<div class="jp">${esc(x.jp)}</div>`:""}</div><button class="del" data-del-lug="${x.id}">×</button></div>`).join("")}).join("")}
+ ${shopOnly&&!items.length?`<div class="empty">everything is bought.</div>`:""}
+ <div class="row2"><button class="whitebtn" data-go="${shopOnly?"luggage":"shopping"}">${shopOnly?"← all":"shopping"}</button><button class="whitebtn" id="addLug">+ add</button></div>
+ <button class="packbar" data-go="packing">packing check →</button>`;
+ $("#addLug").onclick=()=>{const name=prompt("item (english)");if(!name)return;const cat=prompt("category: "+LCATS.join(" / "),"other");const jp=prompt("日本語メモ（空でも可）")||"";
+  S.luggage.push({id:uid(),name,jp,cat:LCATS.includes(cat)?cat:"other",have:false});save();render()}}
+function vPacking(){const have=S.luggage.filter(x=>x.have),buy=S.luggage.length-have.length;
+ $("#app").innerHTML=`<button class="back" data-go="luggage">← luggage</button>
+ <h1 style="margin-top:26px">packing<br>check.</h1>
+ <div class="small">${S.packing.length} / ${have.length} packed${buy?` · ${buy} items not bought yet`:""}</div>
+ <div style="height:18px"></div>
+ ${have.length?have.map(x=>`<div class="item ${S.packing.includes(x.id)?"packed":""}" data-pack="${x.id}"><div class="sq"></div><div><div class="en">${esc(x.name)}</div>${x.jp?`<div class="jp">${esc(x.jp)}</div>`:""}</div></div>`).join(""):`<div class="empty">nothing collected yet.</div>`}`}
+function dayIndex(){const n=new Date();if(n.getHours()<9)n.setDate(n.getDate()-1);n.setHours(0,0,0,0);return Math.floor(n.getTime()/86400000)}
+function todaysPlay(){const d=dayIndex(),n=PLACES.length;
+ return{places:[PLACES[(d*2)%n],PLACES[(d*2+1)%n]],placeIdx:[(d*2)%n,(d*2+1)%n],trivia:TRIVIA[d%TRIVIA.length],triviaIdx:d%TRIVIA.length}}
+const favBtn=id=>`<button class="fav ${S.favs.includes(id)?"on":""}" data-fav="${id}" aria-label="favorite"></button>`;
+function vPlay(){const t=todaysPlay();
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
+ <div class="sentence">today,<br>sydney.</div>
+ <div class="small" style="margin-top:10px">new ones at 9:00. <button data-go="favorites" style="background:none;border:0;text-decoration:underline;cursor:pointer;padding:0">favorites (${S.favs.length}) →</button></div>
+ ${t.places.map((p,i)=>`<div class="place" data-place="${t.placeIdx[i]}">${favBtn("p"+t.placeIdx[i])}<div class="name">${esc(p[0])}</div><div class="line">${esc(p[1])}</div><div class="small">${esc(p[3])} · ${esc(p[4])}</div></div>`).join("")}
+ <div class="trivia">${favBtn("t"+t.triviaIdx)}<div class="small">trivia</div><div class="en">${esc(t.trivia[0])}</div><div class="jp">${esc(t.trivia[1])}</div></div>`}
+function vDetail(){const p=PLACES[detailIdx];if(!p){view="play";return render()}
+ const q=encodeURIComponent(p[0]+" "+p[3]+" sydney");
+ $("#app").innerHTML=`<button class="back" data-go="play">← play</button>
+ <div class="detail-name">${esc(p[0])}</div>
+ <div style="font-size:19px">${esc(p[1])}</div>
+ <p class="detail-jp">${esc(p[2])}</p>
+ <div class="kv"><span>area</span><span>${esc(p[3])}</span></div>
+ <div class="kv"><span>type</span><span>${esc(p[4])}</span></div>
+ <div class="kv"><span>best</span><span>${esc(p[5])}</span></div>
+ <a class="maps" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">open in google maps →</a>
+ <button class="addbtn offset" data-fav="p${detailIdx}">${S.favs.includes("p"+detailIdx)?"★ in favorites (tap to remove)":"+ add to favorites"}</button>`}
+function vFavs(){const items=[...S.favs].reverse();
+ $("#app").innerHTML=`<button class="back" data-go="play">← play</button><h1 style="margin-top:26px">favorites.</h1>
+ ${items.length?items.map(id=>{if(id[0]==="p"){const p=PLACES[+id.slice(1)];if(!p)return"";
+   return `<div class="place" data-place="${id.slice(1)}">${favBtn(id)}<div class="name" style="font-size:32px">${esc(p[0])}</div><div class="line">${esc(p[1])}</div></div>`}
+  const t=TRIVIA[+id.slice(1)];if(!t)return"";
+  return `<div class="trivia" style="margin-left:0">${favBtn(id)}<div class="small">trivia</div><div class="en">${esc(t[0])}</div><div class="jp">${esc(t[1])}</div></div>`}).join(""):`<div class="empty">nothing saved yet. tap a square on the play page.</div>`}`}
+function vAch(){const steps=allSteps(),done=steps.filter(s=>s.done),total=steps.length;
+ const pct=total?Math.round(done.length/total*100):0;
+ const latest=[...done].sort((a,b)=>(b.date||"").localeCompare(a.date||""))[0];
+ const ns=nextStep();
+ const miles=[[5,"first loading complete"],[10,"half of sydney"],[15,"almost there, apparently"],[total,"sydney loaded"]];
+ $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
+ <div class="small" style="color:#888">achievements</div>
+ <div class="glitch"><span class="r">done.</span><span class="b">done.</span><span class="w">done.</span></div>
+ <div style="font-size:20px">sydney is ${pct}% loaded.</div>
+ <div class="segs">${steps.map(s=>`<i class="${s.done?"on":""}"></i>`).join("")}</div>
+ <div class="small" style="color:#888">${done.length} / ${total} loaded</div>
+ <div style="height:26px"></div>
+ ${miles.map(([n,t])=>`<div class="mile ${done.length>=n?"unlocked":"locked"}"><span>${done.length>=n?"■":"□"} ${esc(t)}</span><span>${n}</span></div>`).join("")}
+ <div style="height:30px"></div>
+ ${latest?`<div class="small" style="color:#888">latest</div><div style="font-size:22px">${esc(latest.en)} <span style="color:#6b6bff">${shortDate(latest.date)}</span></div>`:""}
+ ${ns?`<div class="small" style="color:#888;margin-top:22px">next</div><div style="font-size:22px;opacity:.55">${esc(ns.en)}</div>`:`<div style="font-size:22px;margin-top:22px">nothing left. go.</div>`}`}
+document.addEventListener("click",e=>{
+ const go=e.target.closest("[data-go]");if(go){view=go.dataset.go;render();return}
+ const fav=e.target.closest("[data-fav]");if(fav){e.stopPropagation();const id=fav.dataset.fav;
+  S.favs=S.favs.includes(id)?S.favs.filter(x=>x!==id):[...S.favs,id];save();render();return}
+ const pl=e.target.closest("[data-place]");if(pl){detailIdx=+pl.dataset.place;view="detail";render();return}
+ const cat=e.target.closest("[data-cat]");if(cat){spendFilter=cat.dataset.cat;render();return}
+ const delRec=e.target.closest("[data-del-rec]");if(delRec){if(confirm("delete this record?")){S.records=S.records.filter(r=>r.id!==delRec.dataset.delRec);save();render()}return}
+ const addStep=e.target.closest("[data-add-step]");if(addStep){const g=S.goals.find(x=>x.id===addStep.dataset.addStep);
+  const en=prompt("step (english)");if(!en)return;const jp=prompt("日本語（空でも可）")||"";const ideal=prompt("ideal date (yyyy-mm-dd)",g.ideal)||"";
+  g.steps.push({id:uid(),en,jp,ideal,done:false,date:""});save();render();return}
+ const editStep=e.target.closest("[data-edit-step]");if(editStep){e.stopPropagation();const[gid,sid]=editStep.dataset.editStep.split(":");
+  const s=S.goals.find(x=>x.id===gid).steps.find(x=>x.id===sid);
+  const en=prompt("step (english)",s.en);if(en===null)return;s.en=en;s.jp=prompt("日本語",s.jp)??s.jp;s.ideal=prompt("ideal date (yyyy-mm-dd)",s.ideal)??s.ideal;save();render();return}
+ const delStep=e.target.closest("[data-del-step]");if(delStep){e.stopPropagation();const[gid,sid]=delStep.dataset.delStep.split(":");
+  if(confirm("delete this step?")){const g=S.goals.find(x=>x.id===gid);g.steps=g.steps.filter(x=>x.id!==sid);save();render()}return}
+ const step=e.target.closest("[data-step]");if(step){const[gid,sid]=step.dataset.step.split(":");
+  const s=S.goals.find(x=>x.id===gid).steps.find(x=>x.id===sid);
+  s.done=!s.done;s.date=s.done?todayStr():"";save();render();return}
+ const delLug=e.target.closest("[data-del-lug]");if(delLug){e.stopPropagation();if(confirm("delete this item?")){S.luggage=S.luggage.filter(x=>x.id!==delLug.dataset.delLug);save();render()}return}
+ const lug=e.target.closest("[data-lug]");if(lug){const x=S.luggage.find(y=>y.id===lug.dataset.lug);x.have=!x.have;save();render();return}
+ const pack=e.target.closest("[data-pack]");if(pack){const id=pack.dataset.pack;
+  S.packing=S.packing.includes(id)?S.packing.filter(x=>x!==id):[...S.packing,id];save();render();return}
+});
+async function fetchRate(){if(S.rate.date===todayStr())return;
+ try{const r=await fetch("https://api.frankfurter.app/latest?from=AUD&to=JPY");const j=await r.json();
+  if(j&&j.rates&&j.rates.JPY){S.rate={value:Math.round(j.rates.JPY*10)/10,date:todayStr()};save();if(view==="savings")render()}}catch(e){}}
+save();render();fetchRate();
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+</script>
+</body>
+</html>
