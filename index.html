@@ -215,22 +215,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem("sydney-prep-v1"))||seed()}catch(e){S=seed()}
 const save=()=>{try{localStorage.setItem("sydney-prep-v1",JSON.stringify(S))}catch(e){}};
 let view="home",detailIdx=null,spendFilter=null,moneyForm=null;
-const hist=[];
-function go(v){if(v===view)return;hist.push(view);view=v;try{history.pushState({v},"")}catch(e){}render()}
-function goBack(){if(!hist.length)return;try{history.back()}catch(e){view=hist.pop()||"home";render()}}
-window.addEventListener("popstate",()=>{view=hist.pop()||"home";render()});
-let swipe=null,suppressClick=false;
-document.addEventListener("touchstart",e=>{const t=e.touches[0];
-  swipe=(t.clientX<28&&hist.length)?{x:t.clientX,y:t.clientY,dx:0}:null},{passive:true});
-document.addEventListener("touchmove",e=>{if(!swipe)return;const t=e.touches[0];
-  swipe.dx=t.clientX-swipe.x;const dy=Math.abs(t.clientY-swipe.y);
-  if(swipe.dx>0&&dy<80){const app=$("#app");app.style.transition="none";
-    app.style.transform="translateX("+Math.min(swipe.dx,140)+"px)"}},{passive:true});
-document.addEventListener("touchend",()=>{if(!swipe)return;const app=$("#app");
-  app.style.transition="transform .18s";app.style.transform="";
-  if(swipe.dx>70){suppressClick=true;setTimeout(()=>suppressClick=false,350);goBack()}
-  swipe=null});
-document.addEventListener("touchcancel",()=>{swipe=null;const app=$("#app");app.style.transform=""});
+function go(v){view=v;render()}
 const allSteps=()=>S.goals.flatMap(g=>g.steps.map(s=>({...s,goal:g})));
 const nextStep=()=>allSteps().find(s=>!s.done);
 const balance=()=>S.records.reduce((a,r)=>a+r.amount,0);
@@ -386,7 +371,6 @@ function vAch(){const steps=allSteps(),done=steps.filter(s=>s.done),total=steps.
  ${latest?`<div class="small" style="color:#888">latest</div><div style="font-size:22px">${esc(latest.en)} <span style="color:#6b6bff">${shortDate(latest.date)}</span></div>`:""}
  ${ns?`<div class="small" style="color:#888;margin-top:22px">next</div><div style="font-size:22px;opacity:.55">${esc(ns.en)}</div>`:`<div style="font-size:22px;margin-top:22px">nothing left. go.</div>`}`}
 document.addEventListener("click",e=>{
- if(suppressClick)return;
  const goEl=e.target.closest("[data-go]");if(goEl){go(goEl.dataset.go);return}
  const fav=e.target.closest("[data-fav]");if(fav){e.stopPropagation();const id=fav.dataset.fav;
   S.favs=S.favs.includes(id)?S.favs.filter(x=>x!==id):[...S.favs,id];save();render();return}
