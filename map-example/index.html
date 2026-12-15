@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>map example</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#a9cbe8;font-family:Helvetica,Arial,sans-serif}
+#map{position:fixed;inset:0}
+.pixel{image-rendering:pixelated;cursor:pointer;filter:drop-shadow(3px 3px 0 rgba(0,0,0,.85))}
+#add{position:fixed;right:18px;bottom:28px;width:56px;height:56px;border:0;background:#111;color:#fff;font-size:34px;line-height:1;z-index:2}
+.maplibregl-ctrl-attrib{font-size:10px}
+</style></head><body>
+<div id="map"></div><button id="add" aria-label="add">+</button>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const colors={
+ background:'#fff7e6', park:'#b2d6a0', water:'#7eb2d8', landcover_wood:'#b2d6a0',
+ landuse_residential:'#f6eedc', building:'#efe3cb', waterway:'#7eb2d8'
+};
+fetch('https://tiles.openfreemap.org/styles/positron').then(r=>r.json()).then(style=>{
+ style.layers=style.layers.filter(l=>l.type!=='symbol').map(l=>{
+   l.paint=l.paint||{};
+   if(l.id==='background') l.paint['background-color']=colors.background;
+   if(colors[l.id]&&l.type==='fill') l.paint['fill-color']=colors[l.id];
+   if(l.id==='waterway') l.paint['line-color']=colors.waterway;
+   if(l.id.startsWith('boundary')){l.paint['line-color']='#2b2b2b';l.paint['line-opacity']=.55;}
+   if(l.id.includes('casing')) l.paint['line-color']='#beb4a0';
+   if(l.id.includes('inner')||l.id==='highway_minor'||l.id==='highway_path') l.paint['line-color']='#fffcf4';
+   if(l.id.startsWith('railway')) l.paint['line-color']='#9a9a9a';
+   return l;
+ });
+ // ocean: water layer covers seas at low zoom; background is land cream
+ const map=new maplibregl.Map({container:'map',style,center:[138,24],zoom:2.6,minZoom:1.5,maxZoom:17,attributionControl:{compact:true}});
+ map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+ function icon(grid,palette,scale=6){
+   const c=document.createElement('canvas');const w=Math.max(...grid.map(r=>r.length)),h=grid.length;
+   c.width=w*scale;c.height=h*scale;c.className='pixel';
+   const x=c.getContext('2d');
+   grid.forEach((row,j)=>[...row].forEach((ch,i)=>{if(palette[ch]){x.fillStyle=palette[ch];x.fillRect(i*scale,j*scale,scale,scale);}}));
+   return c;
+ }
+ const items=[
+  {lng:135.495,lat:34.702,grid:["..wwwwww....",".wccccccw...",".ccccccccw..",".cccccccc...",".cccccccc...","..cccccc....","...bbbb....."],pal:{w:'#f2ede4',c:'#b5651d',b:'#222'}},
+  {lng:135.502,lat:34.693,grid:[".k........k.",".kk......kk.",".kkkkkkkkkk.",".kwwkkkkwwk.",".kkkkrrkkkk.","..kkkkkkkk..","...k.k..k..."],pal:{k:'#2b2b2b',w:'#fff',r:'#d96c6c'}},
+  {lng:135.489,lat:34.711,grid:[".....gg.....","....gggg....","...gggggg...","..ggGGgggg..",".gggggggggg.","....tt......","....tt......","...tttt....."],pal:{g:'#4d7c4d',G:'#7fae6a',t:'#6b4a2f'}},
+  {lng:151.209,lat:-33.869,grid:["....rrrr....","...rrrrrr...","..rrrrrrrr..",".rrrrrrrrrr.","rrrrrrrrrrrr","wwwwwwwwwwww"],pal:{r:'#c63b3b',w:'#f5f5f5'}},
+  {lng:121.565,lat:25.033,grid:["....pp......","..pppppp....",".pppyyppp...","..pppppp....","....pp......","....gg......","..gggg......","....gg......"],pal:{p:'#d98cb3',y:'#f2d16b',g:'#4d7c4d'}}
+ ];
+ items.forEach(it=>{
+   const el=icon(it.grid,it.pal);
+   el.addEventListener('click',()=>map.flyTo({center:[it.lng,it.lat],zoom:Math.max(map.getZoom(),13)}));
+   new maplibregl.Marker({element:el}).setLngLat([it.lng,it.lat]).addTo(map);
+ });
+});
+</script></body></html>
