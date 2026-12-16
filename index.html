@@ -57,7 +57,8 @@ nav.darknav button.home-sq i{background:#fff}
 .step{position:relative;padding:9px 0;cursor:pointer}
 .step .sq{position:absolute;left:-37px;top:12px;width:19px;height:19px;border:3px solid #000;background:#fff;cursor:pointer}
 .step .sq::after{content:"";position:absolute;inset:-12px}
-.step .txt{padding-right:64px;cursor:pointer}
+.step .txt{padding-right:104px;cursor:pointer}
+.goal-tools button{background:none;border:0;color:var(--grey);font-size:14px;padding:2px 4px;cursor:pointer}
 .ask{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(520px,100%);background:#fff;border-top:3px solid #000;padding:20px;z-index:30}
 .ask .q{font-size:19px;line-height:1.35;margin:10px 0 4px}
 .step.done .sq{background:var(--blue);border-color:var(--blue)}
@@ -301,7 +302,7 @@ function vGoals(){const today=todayStr();let firstUndone=true;
  S.goals.map((g,gi)=>{const done=g.steps.filter(s=>s.done).length;
   const idealCount=g.steps.filter(s=>s.ideal&&s.ideal<=today).length;
   const pct=g.steps.length?done/g.steps.length*100:0,ipct=g.steps.length?idealCount/g.steps.length*100:0;
-  return `<section class="goal"><div class="goal-head"><div class="goal-title"><span class="num">0${gi+1}.</span> ${esc(g.en)}</div><div class="small">${done} / ${g.steps.length}</div></div>
+  return `<section class="goal"><div class="goal-head"><div class="goal-title"><span class="num">0${gi+1}.</span> ${esc(g.en)}</div><div class="small">${done} / ${g.steps.length} <span class="goal-tools"><button data-move-goal="${g.id}:-1">↑</button><button data-move-goal="${g.id}:1">↓</button></span></div></div>
   <div class="jp">${esc(g.jp)}　ideal ${shortDate(g.ideal)}</div>
   <div class="bar"><div class="fill" style="width:${pct}%"></div><div class="ideal" style="left:${ipct}%"></div></div>
   <div class="small">blue = done / black line = ideal pace</div>
@@ -309,7 +310,7 @@ function vGoals(){const today=todayStr();let firstUndone=true;
    return `<div class="step ${s.done?"done":cur?"current":"future"}"><div class="sq" data-step="${g.id}:${s.id}"></div>
    <div class="txt" data-ask="${g.id}:${s.id}"><div class="en">${esc(s.en)}</div><div class="jp">${esc(s.jp)}</div>
    <div class="meta">${cur?'<span class="now">now</span> · ':""}ideal ${shortDate(s.ideal)}${s.done&&s.date?" · done "+shortDate(s.date):""}</div></div>
-   <div class="tools"><button data-edit-step="${g.id}:${s.id}">edit</button><button data-del-step="${g.id}:${s.id}">×</button></div></div>`}).join("")}</div>
+   <div class="tools"><button data-move-step="${g.id}:${s.id}:-1">↑</button><button data-move-step="${g.id}:${s.id}:1">↓</button><button data-edit-step="${g.id}:${s.id}">edit</button><button data-del-step="${g.id}:${s.id}">×</button></div></div>`}).join("")}</div>
   <button class="addbtn offset" data-add-step="${g.id}">+ add a step</button></section>`}).join("")+
  `<button class="addbtn" id="addGoal">+ add a big goal</button>`+(askStep?askSheet():"");
  $("#addGoal").onclick=()=>{const en=prompt("big goal (english)");if(!en)return;const jp=prompt("日本語（空でも可）")||"";const ideal=prompt("ideal date (yyyy-mm-dd)","2027-03-20")||"";S.goals.push({id:uid(),en,jp,ideal,steps:[]});save();render()}}
@@ -472,6 +473,12 @@ document.addEventListener("click",e=>{
   const done=()=>{askCopy.textContent="copied ✓"};
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(q).then(done).catch(()=>{prompt("copy this",q)})}
   else prompt("copy this",q);return}
+ const mvS=e.target.closest("[data-move-step]");if(mvS){const[gid,sid,d]=mvS.dataset.moveStep.split(":");
+  const g=S.goals.find(x=>x.id===gid),i=g.steps.findIndex(x=>x.id===sid),j=i+ +d;
+  if(j>=0&&j<g.steps.length){[g.steps[i],g.steps[j]]=[g.steps[j],g.steps[i]];save();render()}return}
+ const mvG=e.target.closest("[data-move-goal]");if(mvG){const[gid,d]=mvG.dataset.moveGoal.split(":");
+  const i=S.goals.findIndex(x=>x.id===gid),j=i+ +d;
+  if(j>=0&&j<S.goals.length){[S.goals[i],S.goals[j]]=[S.goals[j],S.goals[i]];save();render()}return}
  const step=e.target.closest("[data-step]");if(step){const[gid,sid]=step.dataset.step.split(":");
   const s=S.goals.find(x=>x.id===gid).steps.find(x=>x.id===sid);
   s.done=!s.done;s.date=s.done?todayStr():"";save();render();return}
