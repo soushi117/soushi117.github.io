@@ -294,7 +294,7 @@ function askSheet(){const[gid,sid]=askStep.split(":");
  const q="「"+(s.jp||s.en)+"」のやり方を調べて。ワーホリ準備（2027年3月26日にシドニーへ）の一環で、具体的な手順と必要なものを教えて。";
  return `<div class="ask"><div class="small">ask muse</div><div class="q">${esc(q)}</div>
  <div class="row2"><button class="bluebtn" data-ask-copy="${esc(q)}">copy question</button>
- <a class="whitebtn" style="text-align:center;text-decoration:none" href="https://muse.ai/">open muse</a></div>
+ <a class="whitebtn" style="text-align:center;text-decoration:none" href="hatch://">open muse</a></div>
  <button class="back" data-ask-close="1" style="margin-top:14px">close</button></div>`}
 function vGoals(){const today=todayStr();let firstUndone=true;
  $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div><h1>goals.</h1><div class="small">tap a square when it is done. tap the words to ask how.</div><div style="height:30px"></div>`+
