@@ -33,6 +33,18 @@ h2{font-size:20px;margin:28px 0 10px;text-transform:lowercase}
 .days{font-size:148px;line-height:.85;text-align:right;margin:26px -28px 0 0;letter-spacing:-.06em}
 .days-label{text-align:right;font-size:20px;margin-right:2px}
 .blackbar{background:#000;color:#fff;padding:14px 16px;margin:34px 0 0 64px;font-size:17px}
+.blackbar{cursor:pointer}.blackbar .cal-link{float:right}
+.cal-month{margin:34px 0 0}.cal-month h2{font-size:26px;margin:0 0 10px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-grid .wd{font-size:11px;color:var(--grey);text-align:center;padding:2px 0}
+.cal-day{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:#999}
+.cal-day.in{color:#000}.cal-day.mark{background:#000;color:#fff;font-weight:700}
+.cal-day.done{background:var(--blue);color:#fff;font-weight:700}
+.cal-day.today{box-shadow:inset 0 0 0 2px #000}
+.cal-item{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid #eee;font-size:15px}
+.cal-item .d{font-weight:700;min-width:52px}.cal-item .jp{font-size:12px;color:var(--grey)}
+.cal-item.done .en{text-decoration:line-through;color:var(--blue)}
+.cal-item.big .en{font-weight:700}
 .next{margin-top:38px}
 .next .en{font-size:24px;line-height:1.12}
 .ach-entry{display:block;margin:44px 0 0 auto;width:72%;background:#fff;border:3px solid #000;padding:16px;text-align:left;font-size:19px;cursor:pointer}
@@ -277,13 +289,13 @@ function nav(){const items=[["goals","goals"],["savings","savings"],["luggage","
  $("#nav").className=view==="achievements"?"darknav":"";
  $("#nav").innerHTML=`<button class="home-sq" data-go="home" aria-label="home"><i></i></button>`+items.map(x=>`<button data-go="${x[0]}" class="${view===x[0]||(x[0]==="savings"&&view==="spending")||(x[0]==="luggage"&&(view==="shopping"||view==="packing"))||(x[0]==="play"&&(view==="detail"||view==="favorites"))?"on":""}">${x[1]}</button>`).join("")}
 function render(){nav();const app=$("#app");app.className=view==="achievements"?"dark":"";
- ({home:vHome,goals:vGoals,savings:vSavings,spending:vSpending,luggage:()=>vLuggage(false),shopping:()=>vLuggage(true),packing:vPacking,play:vPlay,detail:vDetail,favorites:vFavs,achievements:vAch}[view]||vHome)();
+ ({home:vHome,goals:vGoals,savings:vSavings,spending:vSpending,luggage:()=>vLuggage(false),shopping:()=>vLuggage(true),packing:vPacking,play:vPlay,detail:vDetail,favorites:vFavs,achievements:vAch,calendar:vCalendar}[view]||vHome)();
  window.scrollTo(0,0)}
 function vHome(){const ns=nextStep(),done=allSteps().filter(s=>s.done).length,total=allSteps().length;
  $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
  <div class="sentence">i am going<br>to sydney.</div>
  <div class="days">${daysLeft()}</div><div class="days-label">days left.</div>
- <div class="blackbar">2027.03.26</div>
+ <div class="blackbar" data-go="calendar">2027.03.26<span class="cal-link">calendar →</span></div>
  <div class="next"><div class="small">next</div>${ns?`<div class="en">${esc(ns.en)}</div><div class="jp">${esc(ns.jp)}</div>`:`<div class="en">nothing. done.</div>`}</div>
  <button class="ach-entry" data-go="achievements">achievements <span>${done} / ${total}</span> →</button>
  <div class="backup"><button id="exp">backup ↓</button><button id="imp">restore ↑</button></div>`;
@@ -297,6 +309,26 @@ function askSheet(){const[gid,sid]=askStep.split(":");
  <div class="row2"><button class="bluebtn" data-ask-copy="${esc(q)}">copy question</button>
  <a class="whitebtn" style="text-align:center;text-decoration:none" href="hatch://">open muse</a></div>
  <button class="back" data-ask-close="1" style="margin-top:14px">close</button></div>`}
+function vCalendar(){const items=[];
+ S.goals.forEach(g=>{if(g.ideal)items.push({date:g.ideal,en:g.en,jp:g.jp,big:true,done:g.steps.length>0&&g.steps.every(s=>s.done)});
+  g.steps.forEach(s=>{if(s.ideal)items.push({date:s.ideal,en:s.en,jp:s.jp,big:false,done:s.done})})});
+ items.push({date:"2027-03-26",en:"sydney.",jp:"出発",big:true,done:false});
+ items.sort((a,b)=>a.date.localeCompare(b.date));
+ const byDate={};items.forEach(i=>{(byDate[i.date]=byDate[i.date]||[]).push(i)});
+ const today=todayStr();let[y,m]=today.slice(0,7).split("-").map(Number);
+ let html=`<div class="coord">-33.8688, 151.2093</div><h1>calendar.</h1><div class="small">ideal dates from goals. blue = done.</div>`;
+ while(y<2027||(y===2027&&m<=3)){const first=new Date(y,m-1,1),start=first.getDay(),days=new Date(y,m,0).getDate();
+  html+=`<section class="cal-month"><h2>${y}.${String(m).padStart(2,"0")}</h2><div class="cal-grid">`+
+   ["s","m","t","w","t","f","s"].map(w=>`<div class="wd">${w}</div>`).join("")+
+   Array.from({length:start},()=>`<div></div>`).join("")+
+   Array.from({length:days},(_,i)=>{const d=`${y}-${String(m).padStart(2,"0")}-${String(i+1).padStart(2,"0")}`;
+    const its=byDate[d];const cls=its?(its.every(x=>x.done)?"done":"mark"):"in";
+    return `<div class="cal-day ${cls}${d===today?" today":""}">${i+1}</div>`}).join("")+`</div>`;
+  const mi=items.filter(i=>i.date.startsWith(`${y}-${String(m).padStart(2,"0")}`));
+  html+=mi.map(i=>`<div class="cal-item${i.done?" done":""}${i.big?" big":""}"><div class="d">${shortDate(i.date)}</div><div><div class="en">${i.big?"■ ":""}${esc(i.en)}</div><div class="jp">${esc(i.jp||"")}</div></div></div>`).join("");
+  html+=`</section>`;m++;if(m>12){m=1;y++}}
+ html+=`<button class="back" data-go="home" style="margin-top:30px">← home</button>`;
+ $("#app").innerHTML=html}
 function vGoals(){const today=todayStr();let firstUndone=true;
  $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div><h1>goals.</h1><div class="small">tap a square when it is done. tap the words to ask how.</div><div style="height:30px"></div>`+
  S.goals.map((g,gi)=>{const done=g.steps.filter(s=>s.done).length;
