@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>trial</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#a9cbe8;font-family:Helvetica,Arial,sans-serif}
+#map{position:fixed;inset:0}
+.pixel{image-rendering:pixelated;filter:drop-shadow(3px 3px 0 rgba(0,0,0,.85))}
+#add{position:fixed;right:18px;bottom:28px;width:56px;height:56px;border:0;background:#111;color:#fff;font-size:34px;z-index:3}
+#sheet{position:fixed;inset:0;background:rgba(255,247,230,.97);z-index:4;display:none;flex-direction:column;align-items:center;padding:20px;box-sizing:border-box}
+#sheet.open{display:flex}
+#photoWrap{position:relative;max-width:100%;max-height:70vh}
+#photo{display:block;max-width:100%;max-height:70vh}
+#draw{position:absolute;inset:0;touch-action:none}
+.row{display:flex;gap:12px;margin-top:16px}
+button.act{border:2px solid #111;background:#fff;color:#111;padding:12px 20px;font-size:16px}
+button.act.main{background:#111;color:#fff}
+#status{margin-top:14px;font-size:14px;color:#333;min-height:20px;text-align:center}
+#hint{font-size:15px;margin:0 0 12px}
+</style></head><body>
+<div id="map"></div>
+<button id="add" aria-label="add">+</button>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="sheet">
+ <p id="hint">切り抜きたいものを指でざっくり囲んで</p>
+ <div id="photoWrap"><img id="photo" alt=""><canvas id="draw"></canvas></div>
+ <div class="row">
+  <button class="act" id="redo">やり直し</button>
+  <button class="act" id="cancel">やめる</button>
+  <button class="act main" id="cut">これで切り抜く</button>
+ </div>
+ <div id="status"></div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module">
+import { FilesetResolver, InteractiveSegmenter } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const $=id=>document.getElementById(id);
+// map (G/H style, no labels)
+fetch('https://tiles.openfreemap.org/styles/positron').then(r=>r.json()).then(style=>{
+ const colors={background:'#fff7e6',park:'#b2d6a0',water:'#7eb2d8',landcover_wood:'#b2d6a0',landuse_residential:'#f6eedc',building:'#efe3cb'};
+ style.layers=style.layers.filter(l=>l.type!=='symbol').map(l=>{
+  l.paint=l.paint||{};
+  if(l.id==='background')l.paint['background-color']=colors.background;
+  if(colors[l.id]&&l.type==='fill')l.paint['fill-color']=colors[l.id];
+  if(l.id==='waterway')l.paint['line-color']='#7eb2d8';
+  if(l.id.startsWith('boundary')){l.paint['line-color']='#2b2b2b';l.paint['line-opacity']=.55;}
+  if(l.id.includes('casing'))l.paint['line-color']='#beb4a0';
+  if(l.id.includes('inner')||l.id==='highway_minor'||l.id==='highway_path')l.paint['line-color']='#fffcf4';
+  if(l.id.startsWith('railway'))l.paint['line-color']='#9a9a9a';
+  return l;});
+ window.map=new maplibregl.Map({container:'map',style,center:[138,24],zoom:2.6,minZoom:1.5,maxZoom:17,attributionControl:{compact:true}});
+});
+let segmenter=null, points=[], drawing=false;
+async function ensureSegmenter(){
+ if(segmenter)return segmenter;
+ $('status').textContent='切り抜きの準備中…（最初だけ少し待つ）';
+ const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+ segmenter=await InteractiveSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch/resolve/main/interactive_segmentation.task",delegate:"CPU"}});
+ return segmenter;
+}
+$('add').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+ const f=e.target.files[0]; if(!f)return;
+ const url=URL.createObjectURL(f);
+ $('photo').onload=()=>{
+   const img=$('photo'),c=$('draw');
+   c.width=img.clientWidth;c.height=img.clientHeight;
+   points=[];c.getContext('2d').clearRect(0,0,c.width,c.height);
+   $('status').textContent='';
+ };
+ $('photo').src=url;
+ $('sheet').classList.add('open');
+ e.target.value='';
+};
+const draw=$('draw');
+function pos(e){const r=draw.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
+draw.addEventListener('pointerdown',e=>{drawing=true;points=[pos(e)];draw.setPointerCapture(e.pointerId);});
+draw.addEventListener('pointermove',e=>{
+ if(!drawing)return;points.push(pos(e));
+ const ctx=draw.getContext('2d');ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.lineJoin='round';
+ ctx.beginPath();
+ points.forEach((p,i)=>{const x=p.x*draw.width,y=p.y*draw.height;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+ ctx.stroke();
+});
+draw.addEventListener('pointerup',()=>drawing=false);
+$('redo').onclick=()=>{points=[];draw.getContext('2d').clearRect(0,0,draw.width,draw.height);};
+$('cancel').onclick=()=>$('sheet').classList.remove('open');
+function interiorPoints(pts){
+ // centroid + points pulled toward centroid, so the stroke sits inside the circled subject
+ const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length, cy=pts.reduce((s,p)=>s+p.y,0)/pts.length;
+ const out=[{x:cx,y:cy}];
+ for(let i=0;i<pts.length;i+=Math.max(1,Math.floor(pts.length/24))){
+   out.push({x:cx+(pts[i].x-cx)*0.55,y:cy+(pts[i].y-cy)*0.55});
+   out.push({x:cx+(pts[i].x-cx)*0.3,y:cy+(pts[i].y-cy)*0.3});
+ }
+ return out;
+}
+$('cut').onclick=async()=>{
+ if(points.length<5){$('status').textContent='先に囲んでね';return;}
+ try{
+  const seg=await ensureSegmenter();
+  $('status').textContent='切り抜き中…';
+  const img=$('photo');
+  // work on a downscaled copy for speed
+  const scale=Math.min(1,768/Math.max(img.naturalWidth,img.naturalHeight));
+  const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale);
+  const work=document.createElement('canvas');work.width=w;work.height=h;
+  work.getContext('2d').drawImage(img,0,0,w,h);
+  seg.setImage(work);
+  const mask=seg.segment([{brushMode:1,point:interiorPoints(points),isCompleted:true}]);
+  const data=mask.getAsFloat32Array();const mw=mask.width,mh=mask.height;mask.close();
+  // bbox of mask
+  let x0=mw,y0=mh,x1=0,y1=0;
+  for(let y=0;y<mh;y++)for(let x=0;x<mw;x++)if(data[y*mw+x]>0.5){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
+  if(x1<=x0||y1<=y0){$('status').textContent='うまく切り抜けなかった。囲み方を変えてみて';return;}
+  // coarse pixel icon: max 24 cells on the long side
+  const bw=x1-x0+1,bh=y1-y0+1,cell=Math.max(bw,bh)/24;
+  const gw=Math.max(1,Math.round(bw/cell)),gh=Math.max(1,Math.round(bh/cell));
+  const src=work.getContext('2d').getImageData(0,0,w,h).data;
+  const icon=document.createElement('canvas');icon.width=gw;icon.height=gh;
+  const ictx=icon.getContext('2d');const out=ictx.createImageData(gw,gh);
+  for(let gy=0;gy<gh;gy++)for(let gx=0;gx<gw;gx++){
+    let r=0,g=0,b=0,n=0,hit=0,total=0;
+    const sx0=Math.floor(x0+gx*cell),sx1=Math.min(w,Math.ceil(x0+(gx+1)*cell));
+    const sy0=Math.floor(y0+gy*cell),sy1=Math.min(h,Math.ceil(y0+(gy+1)*cell));
+    for(let y=sy0;y<sy1;y++)for(let x=sx0;x<sx1;x++){
+      total++;
+      const mx=Math.min(mw-1,Math.floor(x/w*mw)),my=Math.min(mh-1,Math.floor(y/h*mh));
+      if(data[my*mw+mx]>0.5){hit++;const i=(y*w+x)*4;r+=src[i];g+=src[i+1];b+=src[i+2];n++;}
+    }
+    if(n&&hit/total>0.35){const o=(gy*gw+gx)*4;out.data[o]=r/n;out.data[o+1]=g/n;out.data[o+2]=b/n;out.data[o+3]=255;}
+  }
+  ictx.putImageData(out,0,0);
+  const el=document.createElement('canvas');const S=6;el.width=gw*S;el.height=gh*S;el.className='pixel';
+  const ectx=el.getContext('2d');ectx.imageSmoothingEnabled=false;ectx.drawImage(icon,0,0,el.width,el.height);
+  new maplibregl.Marker({element:el,draggable:true}).setLngLat(window.map.getCenter()).addTo(window.map);
+  $('sheet').classList.remove('open');
+ }catch(err){
+  console.error(err);
+  $('status').textContent='失敗した: '+err.message;
+ }
+};
+</script></body></html>
