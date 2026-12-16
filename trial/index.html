@@ -134,7 +134,30 @@ $('cut').onclick=async()=>{
   ictx.putImageData(out,0,0);
   const el=document.createElement('canvas');const S=6;el.width=gw*S;el.height=gh*S;el.className='pixel';
   const ectx=el.getContext('2d');ectx.imageSmoothingEnabled=false;ectx.drawImage(icon,0,0,el.width,el.height);
-  new maplibregl.Marker({element:el,draggable:true}).setLngLat(window.map.getCenter()).addTo(window.map);
+  const center=window.map.getCenter();
+  new maplibregl.Marker({element:el,draggable:true}).setLngLat(center).addTo(window.map);
+  // sticker variant: cutout as-is with a white border
+  const cut=document.createElement('canvas');cut.width=bw;cut.height=bh;
+  const cctx=cut.getContext('2d');
+  const cimg=cctx.createImageData(bw,bh);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const mx=Math.min(mw-1,Math.floor((x0+x)/w*mw)),my=Math.min(mh-1,Math.floor((y0+y)/h*mh));
+    if(data[my*mw+mx]>0.5){const si=((y0+y)*w+(x0+x))*4,di=(y*bw+x)*4;
+      cimg.data[di]=src[si];cimg.data[di+1]=src[si+1];cimg.data[di+2]=src[si+2];cimg.data[di+3]=255;}
+  }
+  cctx.putImageData(cimg,0,0);
+  const sil=document.createElement('canvas');sil.width=bw;sil.height=bh;
+  const sctx=sil.getContext('2d');sctx.drawImage(cut,0,0);
+  sctx.globalCompositeOperation='source-in';sctx.fillStyle='#fff';sctx.fillRect(0,0,bw,bh);
+  const pad=Math.max(6,Math.round(Math.max(bw,bh)*0.045));
+  const sticker=document.createElement('canvas');sticker.width=bw+pad*2;sticker.height=bh+pad*2;
+  const stx=sticker.getContext('2d');
+  for(let a=0;a<Math.PI*2;a+=Math.PI/24)stx.drawImage(sil,pad+Math.cos(a)*pad,pad+Math.sin(a)*pad);
+  stx.drawImage(cut,pad,pad);
+  const sw=96,sh=Math.round(96*sticker.height/sticker.width);
+  const sel=document.createElement('canvas');sel.width=sw;sel.height=sh;sel.className='pixel';
+  sel.getContext('2d').drawImage(sticker,0,0,sw,sh);
+  new maplibregl.Marker({element:sel,draggable:true}).setLngLat([center.lng+8,center.lat]).addTo(window.map);
   $('sheet').classList.remove('open');
  }catch(err){
   console.error(err);
