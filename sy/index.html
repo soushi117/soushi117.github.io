@@ -61,9 +61,9 @@ button{font-family:inherit;cursor:pointer}
 #pick button:active{background:#111;color:#fff}
 
 /* entrance */
-#entrance{background:#fff;z-index:10;padding:env(safe-area-inset-top) 0 calc(18px + env(safe-area-inset-bottom))}
-#rows{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;overflow:hidden;padding:8px 6px 0}
-.trow{white-space:nowrap;line-height:1;color:#e9e9e4;transform-origin:left center;filter:blur(.45px);letter-spacing:-.03em}
+#entrance{background:#faf8f2;background-image:radial-gradient(circle,#e3ded2 1.2px,transparent 1.3px);background-size:26px 26px;z-index:10;padding:env(safe-area-inset-top) 0 calc(18px + env(safe-area-inset-bottom))}
+#rows{flex:1;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;padding:14px 10px 4px}
+.trow{white-space:nowrap;line-height:.98;color:#d6d1c4;letter-spacing:0}
 .trow.black{color:#111}
 #openMap{align-self:center;margin-top:10px;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;
   padding:19px 54px;border-radius:999px;letter-spacing:-.01em}
@@ -85,16 +85,16 @@ button{font-family:inherit;cursor:pointer}
   padding:10px 14px;font-size:13px;z-index:6;max-width:70vw;display:none}
 
 /* circle sheet */
-#sheet{background:#fff7e6;z-index:20;padding:calc(24px + env(safe-area-inset-top)) 22px 22px;align-items:flex-start}
+#sheet{background:linear-gradient(180deg,#2c362f,#1d241e);color:#fff;z-index:20;padding:calc(24px + env(safe-area-inset-top)) 22px 22px;align-items:flex-start}
 #hint{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 6px}
-#sub{font-size:13px;color:#555;margin:0 0 18px}
-#photoWrap{position:relative;max-width:100%;max-height:56vh;align-self:center;box-shadow:8px 8px 0 #111}
+#sub{font-size:13px;color:rgba(255,255,255,.6);margin:0 0 18px}
+#photoWrap{position:relative;max-width:100%;max-height:56vh;align-self:center;border-radius:6px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55)}
 #photo{display:block;max-width:100%;max-height:56vh}
 #draw{position:absolute;inset:0;touch-action:none}
 .btnrow{display:flex;gap:10px;margin-top:22px;align-self:center;flex-wrap:wrap;justify-content:center}
-button.act{border:2px solid #111;background:#fff;color:#111;padding:12px 18px;font-size:15px;border-radius:0}
-button.act.main{background:#111;color:#fff}
-#status{margin-top:14px;font-size:14px;color:#333;min-height:20px;text-align:center;align-self:center;max-width:100%;overflow-wrap:anywhere}
+button.act{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;padding:13px 24px;font-size:15px;border-radius:999px}
+button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
+#status{margin-top:14px;font-size:14px;color:rgba(255,255,255,.75);min-height:20px;text-align:center;align-self:center;max-width:100%;overflow-wrap:anywhere}
 
 /* writing */
 #write{background:#fff;z-index:20;padding:calc(26px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));align-items:center;overflow-y:auto}
@@ -127,6 +127,9 @@ button.act.main{background:#111;color:#fff}
 
 /* day list */
 #daylist{background:#34423a;z-index:15;padding:calc(24px + env(safe-area-inset-top)) 16px 110px;overflow-y:auto}
+#listTabs{display:flex;gap:8px;margin-bottom:6px}
+#listTabs button{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;font-size:15px;font-weight:700;padding:9px 22px;border-radius:999px}
+#listTabs button.on{background:#fff;color:#111;border-color:#fff}
 .dayHead{color:#fff;font-size:19px;font-weight:700;letter-spacing:.01em;margin:26px 2px 8px}
 .dayHead:first-child{margin-top:0}
 .dayRow{display:flex;flex-wrap:wrap}
@@ -312,10 +315,16 @@ function renderEntrance() {
     rows.appendChild(d);
   }
   requestAnimationFrame(() => {
-    const target = rows.clientWidth - 12;
+    const target = rows.clientWidth - 20;
     rows.querySelectorAll('.trow').forEach(d => {
-      const w = d.scrollWidth;
-      if (w > 0) d.style.transform = 'scaleX(' + (target / w) + ')';
+      d.style.letterSpacing = '0px';
+      let w = d.scrollWidth;
+      if (w > target) { // shrink font to fit, no distortion
+        d.style.fontSize = Math.floor(fs * target / w) + 'px';
+        w = d.scrollWidth;
+      }
+      const gaps = Math.max(1, themeText.length - 1);
+      if (w > 0 && w < target) d.style.letterSpacing = ((target - w) / gaps) + 'px';
     });
   });
   const n = unopenedCount();
@@ -398,7 +407,7 @@ function renderMarkers() {
 }
 
 /* ============ detail ============ */
-let detailId = null;
+let detailId = null, detailReturn = 'mapScreen';
 function placeLabel(st) {
   const near = (lat, lng) => Math.abs(st.lat - lat) < 1.2 && Math.abs(st.lng - lng) < 1.2;
   if (near(34.69, 135.50)) return 'osaka';
@@ -409,6 +418,7 @@ async function openDetail(id) {
   const st = stickers.find(s => s.id === id);
   if (!st) return;
   detailId = id;
+  detailReturn = $('daylist').classList.contains('open') ? 'daylist' : 'mapScreen';
   $('detailDate').textContent = st.date.replaceAll('-', '.');
   $('detailMeta').textContent = placeLabel(st) + (st.theme_date ? ' / ' + themeFor(st.theme_date) : '') + ' / ' + st.owner;
   $('detailPhoto').src = st.photo;
@@ -421,30 +431,47 @@ async function openDetail(id) {
     renderMarkers(); renderEntrance();
   }
 }
-$('detailClose').onclick = () => show('mapScreen');
+$('detailClose').onclick = () => { if (detailReturn === 'daylist') renderDaylist(); show(detailReturn); };
 $('detailDelete').onclick = async () => {
   if (!detailId || !confirm('消す？')) return;
   try { await store.deleteSticker(detailId); } catch (e) { console.error(e); }
   stickers = stickers.filter(s => s.id !== detailId);
   detailId = null;
   renderMarkers(); renderEntrance();
-  show('mapScreen');
+  if (detailReturn === 'daylist') renderDaylist();
+  show(detailReturn);
 };
 
 /* ============ day list ============ */
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+let listMode = 'all';
 function renderDaylist() {
   const el = $('daylist'); el.innerHTML = '';
+  const tabs = document.createElement('div'); tabs.id = 'listTabs';
+  for (const [mode, label] of [['all', 'all'], ['theme', 'theme']]) {
+    const b = document.createElement('button');
+    b.textContent = label; b.className = mode === listMode ? 'on' : '';
+    b.onclick = () => { listMode = mode; renderDaylist(); };
+    tabs.appendChild(b);
+  }
+  el.appendChild(tabs);
   const byDate = new Map();
   for (const st of stickers) {
-    if (!byDate.has(st.date)) byDate.set(st.date, []);
-    byDate.get(st.date).push(st);
+    const key = listMode === 'theme' ? st.theme_date : st.date;
+    if (!key) continue;
+    if (!byDate.has(key)) byDate.set(key, []);
+    byDate.get(key).push(st);
   }
-  if (!byDate.has(today)) byDate.set(today, []);
+  if (listMode === 'all' && !byDate.has(today)) byDate.set(today, []);
+  if (!byDate.size) {
+    const e = document.createElement('p');
+    e.className = 'dayEmpty'; e.textContent = 'まだない';
+    el.appendChild(e); return;
+  }
   const dates = [...byDate.keys()].sort().reverse();
   for (const date of dates) {
     const head = document.createElement('div');
-    head.className = 'dayHead'; head.textContent = date.replaceAll('-', '.');
+    head.className = 'dayHead'; head.textContent = listMode === 'theme' ? themeFor(date) + ' — ' + date.replaceAll('-', '.') : date.replaceAll('-', '.');
     el.appendChild(head);
     const list = byDate.get(date);
     if (!list.length) {
@@ -505,10 +532,14 @@ draw.addEventListener('pointerdown', e => { drawing = true; points = [pos(e)]; d
 draw.addEventListener('pointermove', e => {
   if (!drawing) return; points.push(pos(e));
   const ctx = draw.getContext('2d');
-  ctx.strokeStyle = '#0044ff'; ctx.lineWidth = 5; ctx.shadowColor = '#fff'; ctx.shadowBlur = 4; ctx.lineJoin = 'round';
-  ctx.beginPath();
-  points.forEach((p, i) => { const x = p.x * draw.width, y = p.y * draw.height; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.stroke();
+  ctx.clearRect(0, 0, draw.width, draw.height);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const [style, width] of [['rgba(255,255,255,.9)', 7], ['#2f6bff', 3.5]]) {
+    ctx.strokeStyle = style; ctx.lineWidth = width;
+    ctx.beginPath();
+    points.forEach((p, i) => { const x = p.x * draw.width, y = p.y * draw.height; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+  }
 });
 draw.addEventListener('pointerup', () => drawing = false);
 $('redo').onclick = () => { points = []; draw.getContext('2d').clearRect(0, 0, draw.width, draw.height); };
@@ -516,11 +547,45 @@ $('cancel').onclick = () => show('mapScreen');
 function interiorPoints(pts) {
   const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
   const out = [{x: cx, y: cy}];
-  for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 24))) {
-    out.push({x: cx + (pts[i].x - cx) * 0.55, y: cy + (pts[i].y - cy) * 0.55});
-    out.push({x: cx + (pts[i].x - cx) * 0.3, y: cy + (pts[i].y - cy) * 0.3});
-  }
+  for (let i = 0; i < pts.length; i += 8) // loop points pulled 25% inward
+    out.push({x: cx + (pts[i].x - cx) * 0.75, y: cy + (pts[i].y - cy) * 0.75});
   return out;
+}
+/* threshold, keep largest connected component, fill holes */
+function cleanMask(data, mw, mh) {
+  const bin = new Uint8Array(mw * mh);
+  for (let i = 0; i < bin.length; i++) bin[i] = data[i] > 0.5 ? 1 : 0;
+  const label = new Int32Array(mw * mh).fill(-1);
+  let best = -1, bestSize = 0, cur = 0;
+  const stack = [];
+  for (let i = 0; i < bin.length; i++) {
+    if (!bin[i] || label[i] >= 0) continue;
+    let size = 0; stack.length = 0; stack.push(i); label[i] = cur;
+    while (stack.length) {
+      const j = stack.pop(); size++;
+      const x = j % mw, y = (j / mw) | 0;
+      if (x > 0 && bin[j-1] && label[j-1] < 0) { label[j-1] = cur; stack.push(j-1); }
+      if (x < mw-1 && bin[j+1] && label[j+1] < 0) { label[j+1] = cur; stack.push(j+1); }
+      if (y > 0 && bin[j-mw] && label[j-mw] < 0) { label[j-mw] = cur; stack.push(j-mw); }
+      if (y < mh-1 && bin[j+mw] && label[j+mw] < 0) { label[j+mw] = cur; stack.push(j+mw); }
+    }
+    if (size > bestSize) { bestSize = size; best = cur; }
+    cur++;
+  }
+  const fg = new Uint8Array(mw * mh);
+  for (let i = 0; i < fg.length; i++) fg[i] = label[i] === best ? 1 : 0;
+  // flood background from borders; unreached non-fg = hole -> fill
+  const bg = new Uint8Array(mw * mh); stack.length = 0;
+  const seed = i => { if (!fg[i] && !bg[i]) { bg[i] = 1; stack.push(i); } };
+  for (let x = 0; x < mw; x++) { seed(x); seed((mh-1)*mw + x); }
+  for (let y = 0; y < mh; y++) { seed(y*mw); seed(y*mw + mw - 1); }
+  while (stack.length) {
+    const j = stack.pop(), x = j % mw, y = (j / mw) | 0;
+    if (x > 0) seed(j-1); if (x < mw-1) seed(j+1);
+    if (y > 0) seed(j-mw); if (y < mh-1) seed(j+mw);
+  }
+  for (let i = 0; i < fg.length; i++) if (!bg[i]) fg[i] = 1;
+  return fg;
 }
 function downsizedPhotoDataUrl(img) {
   const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
@@ -535,36 +600,43 @@ $('cut').onclick = async () => {
     const seg = await ensureSegmenter();
     $('status').textContent = '切り抜き中…';
     const img = $('photo');
-    const scale = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
     const work = document.createElement('canvas'); work.width = w; work.height = h;
     work.getContext('2d').drawImage(img, 0, 0, w, h);
     seg.setImage(work);
     const strategies = [interiorPoints(points), [interiorPoints(points)[0]],
       points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 20)) === 0)];
-    let data = null, mw = 0, mh = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, ok = false;
+    let fg = null, mw = 0, mh = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, ok = false;
     for (const pts of strategies) {
       const mask = seg.segment([{brushMode: 1, point: pts, isCompleted: true}]);
-      data = mask.getAsFloat32Array(); mw = mask.width; mh = mask.height; mask.close();
+      const data = mask.getAsFloat32Array(); mw = mask.width; mh = mask.height; mask.close();
+      fg = cleanMask(data, mw, mh);
       x0 = mw; y0 = mh; x1 = 0; y1 = 0; let hit = 0;
       for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++)
-        if (data[y * mw + x] > 0.5) { hit++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+        if (fg[y * mw + x]) { hit++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
       const frac = hit / (mw * mh);
       if (frac > 0.002 && frac < 0.85 && x1 > x0 && y1 > y0) { ok = true; break; }
     }
     if (!ok) { $('status').textContent = 'うまく切り抜けなかった。対象を少し小さめに囲むか、別の写真で試してみて'; return; }
-    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-    const src = work.getContext('2d').getImageData(0, 0, w, h).data;
-    const cut = document.createElement('canvas'); cut.width = bw; cut.height = bh;
-    const cctx = cut.getContext('2d'); const cimg = cctx.createImageData(bw, bh);
+    const wx0 = Math.floor(x0 / mw * w), wy0 = Math.floor(y0 / mh * h);
+    const bw = Math.max(1, Math.ceil((x1 + 1) / mw * w) - wx0), bh = Math.max(1, Math.ceil((y1 + 1) / mh * h) - wy0);
+    const maskC = document.createElement('canvas'); maskC.width = bw; maskC.height = bh;
+    const mctx = maskC.getContext('2d'); const mimg = mctx.createImageData(bw, bh);
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-      const mx = Math.min(mw - 1, Math.floor((x0 + x) / w * mw)), my = Math.min(mh - 1, Math.floor((y0 + y) / h * mh));
-      if (data[my * mw + mx] > 0.5) {
-        const si = ((y0 + y) * w + (x0 + x)) * 4, di = (y * bw + x) * 4;
-        cimg.data[di] = src[si]; cimg.data[di + 1] = src[si + 1]; cimg.data[di + 2] = src[si + 2]; cimg.data[di + 3] = 255;
-      }
+      const mx = Math.min(mw - 1, Math.floor((wx0 + x) / w * mw)), my = Math.min(mh - 1, Math.floor((wy0 + y) / h * mh));
+      if (fg[my * mw + mx]) { const di = (y * bw + x) * 4; mimg.data[di + 3] = 255; }
     }
-    cctx.putImageData(cimg, 0, 0);
+    mctx.putImageData(mimg, 0, 0);
+    const feather = document.createElement('canvas'); feather.width = bw; feather.height = bh;
+    const fctx = feather.getContext('2d');
+    try { fctx.filter = 'blur(1px)'; } catch (e) {}
+    fctx.drawImage(maskC, 0, 0);
+    const cut = document.createElement('canvas'); cut.width = bw; cut.height = bh;
+    const cctx = cut.getContext('2d');
+    cctx.drawImage(work, wx0, wy0, bw, bh, 0, 0, bw, bh);
+    cctx.globalCompositeOperation = 'destination-in';
+    cctx.drawImage(feather, 0, 0);
     const sil = document.createElement('canvas'); sil.width = bw; sil.height = bh;
     const sctx = sil.getContext('2d'); sctx.drawImage(cut, 0, 0);
     sctx.globalCompositeOperation = 'source-in'; sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, bw, bh);
