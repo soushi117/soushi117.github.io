@@ -65,9 +65,9 @@ button{font-family:inherit;cursor:pointer}
 #entranceTop{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #111;padding-bottom:8px;font-size:13px;color:#111}
 #entranceTheme{font-family:'Playfair Display',serif;font-weight:500;font-size:104px;line-height:1.05;letter-spacing:-.01em;color:#111;margin:10vh 0 0;white-space:nowrap}
 #scatter{position:relative;flex:1;margin-top:24px;min-height:180px}
-#scatter img{position:absolute;object-fit:contain;filter:drop-shadow(2px 3px 4px rgba(0,0,0,.28));cursor:pointer}
+#scatter img{position:absolute;object-fit:contain;filter:drop-shadow(2px 3px 4px rgba(0,0,0,.28));pointer-events:none}
 #scatter img.unopened{filter:brightness(0)}
-#openMap{align-self:center;margin-top:auto;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;
+#openMap{position:relative;z-index:999;align-self:center;margin-top:auto;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;
   padding:19px 54px;border-radius:999px;letter-spacing:-.01em}
 #openMap:active{opacity:.75}
 
@@ -128,7 +128,7 @@ button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
 #detailDelete{border:0;background:none;color:#c33;font-size:14px;margin-left:auto}
 
 /* day list */
-#daylist{background:#34423a;z-index:15;padding:calc(24px + env(safe-area-inset-top)) 16px 110px;overflow-y:auto}
+#daylist{background:#34423a;z-index:15;padding:calc(24px + env(safe-area-inset-top)) 16px 110px;overflow-y:auto;overflow-x:hidden}
 #listTabs{display:flex;gap:8px;margin-bottom:6px}
 #listTabs button{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;font-size:15px;font-weight:700;padding:9px 22px;border-radius:999px}
 #listTabs button.on{background:#fff;color:#111;border-color:#fff}
@@ -140,7 +140,7 @@ button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
 .dayCell img.unopened{filter:brightness(0)}
 .dayEmpty{color:rgba(255,255,255,.45);font-size:14px;margin:4px 2px 0}
 #backMap{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
-  border:0;background:#fff;color:#111;font-size:18px;font-weight:700;padding:16px 48px;border-radius:0;z-index:16;display:none}
+  border:0;background:#fff;color:#111;font-size:18px;font-weight:700;padding:16px 48px;border-radius:0;z-index:16;display:none;white-space:nowrap}
 .maplibregl-ctrl-attrib{font-size:9px!important;background:rgba(255,255,255,.55)!important;padding:0 4px!important}.maplibregl-ctrl-attrib-button{width:18px!important;height:18px!important;background-size:12px!important;opacity:.6}
 </style></head><body>
 
@@ -339,7 +339,6 @@ function renderEntrance() {
     img.style.top = (rnd() * 78) + '%';
     img.style.transform = 'rotate(' + Math.round(-20 + rnd() * 40) + 'deg)';
     img.style.zIndex = String(i + 1);
-    img.onclick = () => openDetail(st.id);
     area.appendChild(img);
   });
   const n = unopenedCount();
@@ -462,12 +461,12 @@ $('detailDelete').onclick = async () => {
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
 let listMode = 'all';
 function renderDaylist() {
-  const el = $('daylist'); el.innerHTML = '';
+  const el = $('daylist'); el.innerHTML = ''; el.scrollTop = 0;
   const tabs = document.createElement('div'); tabs.id = 'listTabs';
   for (const [mode, label] of [['all', 'all'], ['theme', 'theme']]) {
     const b = document.createElement('button');
     b.textContent = label; b.className = mode === listMode ? 'on' : '';
-    b.onclick = () => { listMode = mode; renderDaylist(); };
+    b.onclick = () => { listMode = mode; renderDaylist(); $('daylist').scrollTop = 0; };
     tabs.appendChild(b);
   }
   el.appendChild(tabs);
