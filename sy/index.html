@@ -730,12 +730,6 @@ $('placeIt').onclick = async () => {
       sticker: makeSticker(isTheme).dataUrl,
       opened_by: [me]
     };
-    if (isTheme) { // one theme answer per person per day: unflag the old one
-      for (const old of stickers.filter(s => s.owner === me && s.theme_date === today)) {
-        old.theme_date = null;
-        try { await store.updateSticker(old.id, {theme_date: null}); } catch (e) { console.error(e); }
-      }
-    }
     const saved = await store.insertSticker(st);
     stickers.push(saved);
     pending = null;
