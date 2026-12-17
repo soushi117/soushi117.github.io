@@ -238,6 +238,14 @@ async function sb(path, opts = {}) {
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
+
+function demoSave(all) {
+  try { localStorage.setItem('sy_stickers', JSON.stringify(all)); }
+  catch (e) {
+    const err = new Error('保存容量がいっぱい（お試しモード）。共有設定が済むと置けるようになる');
+    err.name = 'QuotaExceededError'; throw err;
+  }
+}
 const store = {
   async loadStickers() {
     if (DEMO) return JSON.parse(localStorage.getItem('sy_stickers') || '[]');
@@ -246,7 +254,7 @@ const store = {
   async insertSticker(st) {
     if (DEMO) {
       const all = await this.loadStickers(); all.push(st);
-      localStorage.setItem('sy_stickers', JSON.stringify(all)); return st;
+      demoSave(all); return st;
     }
     const rows = await sb('stickers', {method:'POST', headers:{'Prefer':'return=representation'}, body: JSON.stringify(st)});
     return rows[0];
@@ -255,7 +263,7 @@ const store = {
     if (DEMO) {
       const all = await this.loadStickers();
       const i = all.findIndex(s => s.id === id);
-      if (i >= 0) { Object.assign(all[i], patch); localStorage.setItem('sy_stickers', JSON.stringify(all)); }
+      if (i >= 0) { Object.assign(all[i], patch); demoSave(all); }
       return;
     }
     await sb('stickers?id=eq.' + id, {method:'PATCH', body: JSON.stringify(patch)});
@@ -263,7 +271,7 @@ const store = {
   async deleteSticker(id) {
     if (DEMO) {
       const all = (await this.loadStickers()).filter(s => s.id !== id);
-      localStorage.setItem('sy_stickers', JSON.stringify(all)); return;
+      demoSave(all); return;
     }
     await sb('stickers?id=eq.' + id, {method:'DELETE'});
   },
@@ -595,11 +603,11 @@ function cleanMask(data, mw, mh) {
   return fg;
 }
 function downsizedPhotoDataUrl(img) {
-  const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+  const scale = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement('canvas');
   c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.82);
+  return c.toDataURL('image/jpeg', 0.72);
 }
 $('cut').onclick = async () => {
   if (points.length < 5) { $('status').textContent = '先に囲んでね'; return; }
@@ -670,7 +678,7 @@ $('cut').onclick = async () => {
   }
 };
 
-/* sticker with white or hologram border, baked into PNG (max 480px) */
+/* sticker with white or hologram border, baked in (max 360px, webp if supported) */
 function makeSticker(holo) {
   const {cut, sil} = pending;
   const bw = cut.width, bh = cut.height;
@@ -689,11 +697,11 @@ function makeSticker(holo) {
   const fx = full.getContext('2d');
   for (let a = 0; a < Math.PI * 2; a += Math.PI / 24) fx.drawImage(border, pad + Math.cos(a) * pad, pad + Math.sin(a) * pad);
   fx.drawImage(cut, pad, pad);
-  const scale = Math.min(1, 480 / Math.max(full.width, full.height));
+  const scale = Math.min(1, 360 / Math.max(full.width, full.height));
   const out = document.createElement('canvas');
   out.width = Math.round(full.width * scale); out.height = Math.round(full.height * scale);
   out.getContext('2d').drawImage(full, 0, 0, out.width, out.height);
-  return {dataUrl: out.toDataURL('image/png')};
+  let url = out.toDataURL('image/webp', 0.85); if (!url.startsWith('data:image/webp')) url = out.toDataURL('image/png'); return {dataUrl: url};
 }
 
 /* ============ writing / place ============ */
@@ -737,13 +745,48 @@ $('placeIt').onclick = async () => {
     if (!hadGps) toast('位置情報がなかったから真ん中に置いた。ドラッグで動かせる');
   } catch (err) {
     console.error(err);
-    alert('置けなかった: ' + err.message);
+    toast('置けなかった: ' + err.message);
+    // stay on writing screen so the work isn't lost
   } finally {
     $('placeIt').disabled = false;
   }
 };
 
 /* ============ boot / sync ============ */
+
+/* shrink already-saved demo images once (older ones were bigger) */
+let compacted = false;
+function shrinkDataUrl(url, maxDim, type, q) {
+  return new Promise(res => {
+    if (!url || url.length < 120000) return res(url);
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      if (sc >= 1 && type === 'image/jpeg') return res(url);
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let out = c.toDataURL(type, q);
+      if (type === 'image/webp' && !out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+      res(out.length < url.length ? out : url);
+    };
+    img.onerror = () => res(url);
+    img.src = url;
+  });
+}
+async function compactDemo() {
+  if (!DEMO || compacted) return; compacted = true;
+  try {
+    const all = await store.loadStickers();
+    let changed = false;
+    for (const st of all) {
+      const ph = await shrinkDataUrl(st.photo, 720, 'image/jpeg', 0.72);
+      const sk = await shrinkDataUrl(st.sticker, 360, 'image/webp', 0.85);
+      if (ph !== st.photo || sk !== st.sticker) { st.photo = ph; st.sticker = sk; changed = true; }
+    }
+    if (changed) { demoSave(all); stickers = all; renderMarkers(); renderEntrance(); }
+  } catch (e) { console.error(e); }
+}
 async function refresh() {
   try {
     stickers = await store.loadStickers();
@@ -767,7 +810,7 @@ async function boot() {
     const row = await store.loadThemeRow();
     if (row) renderEntrance();
   } catch (e) { console.error(e); }
-  await refresh();
+  await refresh(); compactDemo();
   if (!DEMO) setInterval(refresh, 20000);
 }
 $('openMap').onclick = () => show('mapScreen');
