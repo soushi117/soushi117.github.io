@@ -143,6 +143,7 @@ button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
 .dayEmpty{color:rgba(255,255,255,.45);font-size:14px;margin:4px 2px 0}
 #backMap{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
   border:0;background:#fff;color:#111;font-size:18px;font-weight:700;padding:16px 48px;border-radius:0;z-index:16;display:none}
+.maplibregl-ctrl-attrib{font-size:9px!important;background:rgba(255,255,255,.55)!important;padding:0 4px!important}.maplibregl-ctrl-attrib-button{width:18px!important;height:18px!important;background-size:12px!important;opacity:.6}
 </style></head><body>
 
 <div class="screen" id="pick">
@@ -313,7 +314,7 @@ function initStripMap() {
   if (stripMap || !mapStyle || !$('entrance').classList.contains('open')) return;
   try {
     stripMap = new maplibregl.Map({container:'stripMap', style:mapStyle, center:[143,0], zoom:1.6,
-      interactive:false, attributionControl:{compact:true}});
+      interactive:false, attributionControl:{compact:true}}); stripMap.on('load',()=>{const a=document.querySelector('#mapStrip .maplibregl-ctrl-attrib'); if(a)a.classList.remove('maplibregl-compact-show');});
     stripMap.on('load', positionStripMap);
   } catch (e) { console.error(e); }
 }
