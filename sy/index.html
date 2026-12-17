@@ -305,23 +305,19 @@ function toast(msg) {
 /* ============ entrance ============ */
 function renderEntrance() {
   const rows = $('rows'); rows.innerHTML = '';
-  const fs = 54;
   for (let i = 0; i < 9; i++) {
-    const d = document.createElement('div');
-    d.className = 'trow' + (i === blackRow ? ' black' : '');
-    d.style.fontFamily = ROW_FONTS[i % ROW_FONTS.length];
-    d.style.fontSize = fs + 'px';
-    d.textContent = themeText;
-    rows.appendChild(d);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 1000 62'); svg.setAttribute('preserveAspectRatio','none');
+    svg.style.width='100%'; svg.style.height='62px'; svg.style.display='block'; svg.style.overflow='visible';
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x','0'); t.setAttribute('y','50');
+    t.setAttribute('textLength','1000'); t.setAttribute('lengthAdjust','spacingAndGlyphs');
+    t.setAttribute('font-size','54');
+    t.style.fontFamily = ROW_FONTS[i % ROW_FONTS.length];
+    t.setAttribute('fill', i === blackRow ? '#111' : '#d6d1c4');
+    t.textContent = themeText;
+    svg.appendChild(t); rows.appendChild(svg);
   }
-  requestAnimationFrame(() => {
-    const target = rows.clientWidth - 20;
-    rows.querySelectorAll('.trow').forEach(d => {
-      const range = document.createRange(); range.selectNodeContents(d);
-      const w = range.getBoundingClientRect().width;
-      if (w > 0) { d.style.transformOrigin = 'left center'; d.style.transform = 'scaleX(' + (target / w) + ')'; }
-    });
-  });
   const n = unopenedCount();
   $('openMap').textContent = 'open the map' + (n ? ' (' + n + ')' : '');
 }
