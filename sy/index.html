@@ -86,17 +86,20 @@ button{font-family:inherit;cursor:pointer}
 #toast{position:absolute;left:16px;bottom:calc(28px + env(safe-area-inset-bottom));background:#111;color:#fff;
   padding:10px 14px;font-size:13px;z-index:6;max-width:70vw;display:none}
 
-/* circle sheet */
-#sheet{background:linear-gradient(180deg,#2c362f,#1d241e);color:#fff;z-index:20;padding:calc(24px + env(safe-area-inset-top)) 22px 22px;align-items:flex-start}
-#hint{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 6px}
-#sub{font-size:13px;color:rgba(255,255,255,.6);margin:0 0 18px}
-#photoWrap{position:relative;max-width:100%;max-height:56vh;align-self:center;border-radius:6px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55)}
-#photo{display:block;max-width:100%;max-height:56vh}
-#draw{position:absolute;inset:0;touch-action:none}
-.btnrow{display:flex;gap:10px;margin-top:22px;align-self:center;flex-wrap:wrap;justify-content:center}
-button.act{border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;padding:13px 24px;font-size:15px;border-radius:999px}
-button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
-#status{margin-top:14px;font-size:14px;color:rgba(255,255,255,.75);min-height:20px;text-align:center;align-self:center;max-width:100%;overflow-wrap:anywhere}
+/* tap sheet */
+#sheet{background:#fff;color:#111;z-index:20;padding:calc(24px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom));align-items:flex-start}
+#hint{font-family:'Playfair Display',serif;font-weight:500;font-size:44px;line-height:1.05;letter-spacing:-.01em;margin:0 0 20px}
+#photoWrap{position:relative;max-width:100%;max-height:58vh;align-self:center;overflow:hidden}
+#photo{display:block;max-width:100%;max-height:58vh;transition:filter .25s}
+#photo.dim{filter:brightness(.4)}
+#draw{position:absolute;inset:0;touch-action:none;cursor:pointer}
+#tapDot{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #111;transform:translate(-50%,-50%);pointer-events:none;display:none;z-index:3}
+#cutPreview{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-3deg);max-width:72%;max-height:82%;filter:drop-shadow(3px 5px 6px rgba(0,0,0,.4));pointer-events:none;display:none;z-index:2}
+.btnrow{display:flex;gap:10px;margin-top:auto;padding-top:22px;align-self:center;flex-wrap:wrap;justify-content:center}
+button.act{border:1px solid #ccc;background:transparent;color:#111;padding:13px 24px;font-size:15px;border-radius:999px}
+button.act.main{background:#111;color:#fff;border-color:#111;font-weight:700;padding:15px 44px;font-size:17px}
+button.act:disabled{opacity:.3}
+#status{margin-top:14px;font-size:14px;color:#999;min-height:20px;text-align:center;align-self:center;max-width:100%;overflow-wrap:anywhere}
 
 /* writing */
 #write{background:#fff;z-index:20;padding:calc(26px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));align-items:center;overflow-y:auto}
@@ -168,12 +171,12 @@ button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
 <button id="backMap">back to map</button>
 
 <div class="screen" id="sheet">
-  <p id="hint">circle the thing.</p><p id="sub">切り抜きたいものを指でざっくり囲んで</p>
-  <div id="photoWrap"><img id="photo" alt=""><canvas id="draw"></canvas></div>
+  <p id="hint">tap the thing.</p>
+  <div id="photoWrap"><img id="photo" alt=""><img id="cutPreview" alt=""><div id="tapDot"></div><canvas id="draw"></canvas></div>
   <div class="btnrow">
-    <button class="act" id="redo">やり直し</button>
-    <button class="act" id="cancel">やめる</button>
-    <button class="act main" id="cut">これで切り抜く</button>
+    <button class="act" id="redo">redo</button>
+    <button class="act" id="cancel">cancel</button>
+    <button class="act main" id="cut" disabled>use this</button>
   </div>
   <div id="status"></div>
 </div>
@@ -515,12 +518,12 @@ function renderDaylist() {
 $('listBtn').onclick = () => { renderDaylist(); show('daylist'); };
 $('backMap').onclick = () => show('mapScreen');
 
-/* ============ add flow: circle + cutout ============ */
-let segmenter = null, points = [], drawing = false, currentFile = null;
+/* ============ add flow: tap + cutout ============ */
+let segmenter = null, currentFile = null, tapBusy = false, pendingExifDate = null;
 let pending = null; // {cutCanvas, silCanvas, gps, exifDate, photoDataUrl}
 async function ensureSegmenter() {
   if (segmenter) return segmenter;
-  $('status').textContent = '切り抜きの準備中…（最初だけ少し待つ）';
+  $('status').textContent = 'getting ready...';
   const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm');
   segmenter = await InteractiveSegmenter.createFromOptions(vision, {baseOptions: {
     modelAssetPath: 'https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch/resolve/main/interactive_segmentation.task',
@@ -534,38 +537,25 @@ $('file').onchange = e => {
   $('photo').onload = () => {
     const img = $('photo'), c = $('draw');
     c.width = img.clientWidth; c.height = img.clientHeight;
-    points = []; c.getContext('2d').clearRect(0, 0, c.width, c.height);
-    $('status').textContent = '';
+    resetTap();
   };
   $('photo').src = URL.createObjectURL(f);
   show('sheet');
   e.target.value = '';
 };
 const draw = $('draw');
-function pos(e) { const r = draw.getBoundingClientRect(); return {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}; }
-draw.addEventListener('pointerdown', e => { drawing = true; points = [pos(e)]; draw.setPointerCapture(e.pointerId); });
-draw.addEventListener('pointermove', e => {
-  if (!drawing) return; points.push(pos(e));
-  const ctx = draw.getContext('2d');
-  ctx.clearRect(0, 0, draw.width, draw.height);
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (const [style, width] of [['rgba(255,255,255,.9)', 7], ['#2f6bff', 3.5]]) {
-    ctx.strokeStyle = style; ctx.lineWidth = width;
-    ctx.beginPath();
-    points.forEach((p, i) => { const x = p.x * draw.width, y = p.y * draw.height; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-    ctx.stroke();
-  }
-});
-draw.addEventListener('pointerup', () => drawing = false);
-$('redo').onclick = () => { points = []; draw.getContext('2d').clearRect(0, 0, draw.width, draw.height); };
-$('cancel').onclick = () => show('mapScreen');
-function interiorPoints(pts) {
-  const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-  const out = [{x: cx, y: cy}];
-  for (let i = 0; i < pts.length; i += 8) // loop points pulled 25% inward
-    out.push({x: cx + (pts[i].x - cx) * 0.75, y: cy + (pts[i].y - cy) * 0.75});
-  return out;
+function pos(e) { const r = draw.getBoundingClientRect(); return {x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))}; }
+function resetTap() {
+  pending = null; pendingExifDate = null;
+  $('photo').classList.remove('dim');
+  $('cutPreview').style.display = 'none'; $('cutPreview').removeAttribute('src');
+  $('tapDot').style.display = 'none';
+  $('cut').disabled = true;
+  $('status').textContent = '';
 }
+draw.addEventListener('pointerdown', e => { if (!tapBusy) segmentTap(pos(e)); });
+$('redo').onclick = () => { if (!tapBusy) resetTap(); };
+$('cancel').onclick = () => { pending = null; show('mapScreen'); };
 /* threshold, keep largest connected component, fill holes */
 function cleanMask(data, mw, mh) {
   const bin = new Uint8Array(mw * mh);
@@ -609,19 +599,22 @@ function downsizedPhotoDataUrl(img) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.72);
 }
-$('cut').onclick = async () => {
-  if (points.length < 5) { $('status').textContent = '先に囲んでね'; return; }
+async function segmentTap(p) {
+  tapBusy = true;
+  const dot = $('tapDot');
+  dot.style.left = (p.x * 100) + '%'; dot.style.top = (p.y * 100) + '%'; dot.style.display = 'block';
   try {
     const seg = await ensureSegmenter();
-    $('status').textContent = '切り抜き中…';
+    $('status').textContent = 'cutting...';
     const img = $('photo');
     const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
     const work = document.createElement('canvas'); work.width = w; work.height = h;
     work.getContext('2d').drawImage(img, 0, 0, w, h);
     seg.setImage(work);
-    const strategies = [interiorPoints(points), [interiorPoints(points)[0]],
-      points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 20)) === 0)];
+    const cross = d => [{x:p.x,y:p.y},{x:p.x-d,y:p.y},{x:p.x+d,y:p.y},{x:p.x,y:p.y-d},{x:p.x,y:p.y+d}]
+      .map(q => ({x:Math.min(1,Math.max(0,q.x)), y:Math.min(1,Math.max(0,q.y))}));
+    const strategies = [[p], cross(0.02), cross(0.05)];
     let fg = null, mw = 0, mh = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, ok = false;
     for (const pts of strategies) {
       const mask = seg.segment([{brushMode: 1, point: pts, isCompleted: true}]);
@@ -631,9 +624,10 @@ $('cut').onclick = async () => {
       for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++)
         if (fg[y * mw + x]) { hit++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
       const frac = hit / (mw * mh);
-      if (frac > 0.002 && frac < 0.85 && x1 > x0 && y1 > y0) { ok = true; break; }
+      const tapIn = fg[Math.min(mh-1, Math.floor(p.y*mh)) * mw + Math.min(mw-1, Math.floor(p.x*mw))];
+      if (tapIn && frac > 0.002 && frac < 0.85 && x1 > x0 && y1 > y0) { ok = true; break; }
     }
-    if (!ok) { $('status').textContent = 'うまく切り抜けなかった。対象を少し小さめに囲むか、別の写真で試してみて'; return; }
+    if (!ok) { $('status').textContent = 'try another spot'; return; }
     const wx0 = Math.floor(x0 / mw * w), wy0 = Math.floor(y0 / mh * h);
     const bw = Math.max(1, Math.ceil((x1 + 1) / mw * w) - wx0), bh = Math.max(1, Math.ceil((y1 + 1) / mh * h) - wy0);
     const maskC = document.createElement('canvas'); maskC.width = bw; maskC.height = bh;
@@ -666,16 +660,25 @@ $('cut').onclick = async () => {
       if (d instanceof Date && !isNaN(d)) exifDate = new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit'}).format(d);
     } catch (e) {}
     pending = {cut, sil, gps, photoDataUrl: downsizedPhotoDataUrl(img)};
-    $('writeSticker').src = makeSticker(false).dataUrl;
-    $('writeText').value = '';
-    $('themeToggle').classList.remove('on');
-    $('themeLabel').textContent = "today's theme — " + themeText;
-    $('dateInput').value = exifDate || today;
-    show('write');
+    pendingExifDate = exifDate;
+    $('cutPreview').src = makeSticker(false).dataUrl;
+    $('cutPreview').style.display = 'block';
+    $('photo').classList.add('dim');
+    $('cut').disabled = false;
+    $('status').textContent = '';
   } catch (err) {
     console.error(err);
-    $('status').textContent = '失敗した: ' + err.message;
-  }
+    $('status').textContent = 'try another spot';
+  } finally { tapBusy = false; }
+}
+$('cut').onclick = () => {
+  if (!pending) return;
+  $('writeSticker').src = makeSticker(false).dataUrl;
+  $('writeText').value = '';
+  $('themeToggle').classList.remove('on');
+  $('themeLabel').textContent = "today's theme — " + themeText;
+  $('dateInput').value = pendingExifDate || today;
+  show('write');
 };
 
 /* sticker with white or hologram border, baked in (max 360px, webp if supported) */
@@ -730,6 +733,12 @@ $('placeIt').onclick = async () => {
       sticker: makeSticker(isTheme).dataUrl,
       opened_by: [me]
     };
+    if (isTheme) { // one theme answer per person per day: unflag the old one
+      for (const old of stickers.filter(s => s.owner === me && s.theme_date === today)) {
+        old.theme_date = null;
+        try { await store.updateSticker(old.id, {theme_date: null}); } catch (e) { console.error(e); }
+      }
+    }
     const saved = await store.insertSticker(st);
     stickers.push(saved);
     pending = null;
