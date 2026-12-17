@@ -94,15 +94,12 @@ button{font-family:inherit;cursor:pointer}
 #photo.dim{filter:brightness(.45) blur(3px) saturate(.85);transform:scale(1.02)}
 #draw{position:absolute;inset:0;touch-action:none;cursor:pointer}
 #tapDot{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #111;transform:translate(-50%,-50%);pointer-events:none;display:none;z-index:4}
-#tapDot.loading{background:#fff;border-color:#111;animation:tapBeat .7s ease-in-out infinite}
-#tapDot.loading::before,#tapDot.loading::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px rgba(17,17,17,.55),inset 0 0 0 1.5px rgba(17,17,17,.35);transform:translate(-50%,-50%);animation:pressPulse 1.1s ease-out infinite}
-#tapDot.loading::after{animation-delay:.55s}
-@keyframes pressPulse{0%{width:18px;height:18px;opacity:1}100%{width:84px;height:84px;opacity:0}}
-@keyframes tapBeat{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.35)}}
-#cutShimmer{position:absolute;inset:0;pointer-events:none;display:none;z-index:2;overflow:hidden}
-#cutShimmer::before{content:'';position:absolute;top:-20%;bottom:-20%;left:-60%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:cutSweep 1.15s ease-in-out infinite}
-#cutShimmer.on{display:block}
-@keyframes cutSweep{0%{left:-60%}100%{left:120%}}
+#cutGrid{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;background:repeating-linear-gradient(0deg,transparent 0 23px,rgba(255,255,255,.65) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,rgba(255,255,255,.65) 23px 24px);transition:opacity .5s ease}
+#cutGrid.on{opacity:1;animation:gridFade 1.6s ease-in-out infinite alternate}
+@keyframes gridFade{from{opacity:.25}to{opacity:.95}}
+#cutEdge{position:absolute;width:84px;height:84px;border:9px solid #fff;border-radius:46% 54% 52% 48%/55% 45% 58% 42%;background:transparent;box-shadow:0 12px 26px rgba(0,0,0,.30),inset 0 0 0 1px rgba(17,17,17,.08);pointer-events:none;display:none;z-index:3;transform:translate(-50%,-50%)}
+#cutEdge.on{display:block;animation:edgeRise 1.8s ease-in-out infinite alternate}
+@keyframes edgeRise{from{transform:translate(-50%,-42%) scale(.94) rotate(-2deg);opacity:.55}to{transform:translate(-50%,-58%) scale(1.04) rotate(2deg);opacity:1}}
 #cutPreview{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-3deg) scale(.9);max-width:72%;max-height:82%;filter:drop-shadow(3px 5px 6px rgba(0,0,0,.35));pointer-events:none;display:none;z-index:2;transition:transform .5s cubic-bezier(.2,1.4,.3,1),filter .5s ease}
 #cutPreview.lifted{transform:translate(-50%,-54%) rotate(-2deg) scale(1.07);filter:drop-shadow(0 22px 22px rgba(0,0,0,.45))}
 #sheetHead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;width:100%}
@@ -189,7 +186,7 @@ button.act:disabled{opacity:.3}
 
 <div class="screen" id="sheet">
   <div id="sheetHead"><p id="hint">press the thing.</p><button id="cancel">cancel</button></div>
-  <div id="photoWrap"><img id="photo" alt=""><img id="cutPreview" alt=""><div id="cutShimmer"></div><div id="tapDot"></div><canvas id="draw"></canvas></div>
+  <div id="photoWrap"><img id="photo" alt=""><img id="cutPreview" alt=""><div id="cutGrid"></div><div id="cutEdge"></div><div id="tapDot"></div><canvas id="draw"></canvas></div>
   <div id="previewBtns"><button class="act" id="redo">redo</button><button class="act main" id="cut" disabled>use this</button></div>
   <div id="status"></div>
 </div>
@@ -558,18 +555,20 @@ $('file').onchange = e => {
 };
 const draw = $('draw');
 function pos(e) { const r = draw.getBoundingClientRect(); return {x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))}; }
-let cutDotsTimer = null;
-function startCutLoading() {
-  $('cutShimmer').classList.add('on');
-  let n = 0;
-  const tick = () => { $('status').textContent = 'cutting' + '.'.repeat(1 + (n++ % 3)); };
-  tick();
-  clearInterval(cutDotsTimer);
-  cutDotsTimer = setInterval(tick, 320);
+function startCutLoading(p) {
+  // restart animations every attempt (redo -> second tap included)
+  for (const id of ['cutGrid', 'cutEdge']) {
+    const el = $(id);
+    el.classList.remove('on');
+    void el.offsetWidth; /* reflow so animation restarts */
+    el.classList.add('on');
+  }
+  if (p) { const e = $('cutEdge'); e.style.left = (p.x * 100) + '%'; e.style.top = (p.y * 100) + '%'; }
+  $('status').textContent = '';
 }
 function stopCutLoading() {
-  clearInterval(cutDotsTimer); cutDotsTimer = null;
-  $('cutShimmer').classList.remove('on');
+  $('cutGrid').classList.remove('on');
+  $('cutEdge').classList.remove('on');
 }
 function resetTap() {
   pending = null; pendingExifDate = null; previewLocked = false; segGen++;
@@ -580,7 +579,6 @@ function resetTap() {
   $('cutPreview').classList.remove('lifted');
   $('cutPreview').style.display = 'none'; $('cutPreview').removeAttribute('src');
   stopCutLoading();
-  $('tapDot').classList.remove('loading');
   $('tapDot').style.display = 'none';
   $('cut').disabled = true;
   $('status').textContent = '';
@@ -594,7 +592,7 @@ draw.addEventListener('pointerdown', e => {
   pressState = {id: e.pointerId, p, x: e.clientX, y: e.clientY, t: Date.now(), fired: false, moved: false};
   const dot = $('tapDot');
   dot.style.left = (p.x * 100) + '%'; dot.style.top = (p.y * 100) + '%';
-  dot.classList.remove('loading'); dot.style.display = 'block';
+  dot.style.display = 'block';
   clearTimeout(pressTimer);
   pressTimer = setTimeout(() => {
     if (pressState && !pressState.moved && !tapBusy) { pressState.fired = true; segmentTap(pressState.p, true); }
@@ -666,8 +664,7 @@ async function segmentTap(p, longPress) {
   tapBusy = true;
   const dot = $('tapDot');
   dot.style.left = (p.x * 100) + '%'; dot.style.top = (p.y * 100) + '%'; dot.style.display = 'block';
-  dot.classList.add('loading');
-  startCutLoading();
+  startCutLoading(p);
   try {
     const seg = await ensureSegmenter();
     if (gen !== segGen) return;
@@ -744,7 +741,7 @@ async function segmentTap(p, longPress) {
   } catch (err) {
     console.error(err);
     if (gen === segGen) $('status').textContent = 'try another spot';
-  } finally { if (gen === segGen) { tapBusy = false; stopCutLoading(); } dot.classList.remove('loading'); }
+  } finally { if (gen === segGen) { tapBusy = false; stopCutLoading(); } }
 }
 $('cut').onclick = () => {
   if (!pending) return;
