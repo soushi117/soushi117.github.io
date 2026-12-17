@@ -305,7 +305,7 @@ function toast(msg) {
 /* ============ entrance ============ */
 function renderEntrance() {
   const rows = $('rows'); rows.innerHTML = '';
-  const fs = Math.max(26, Math.min(58, Math.floor(660 / Math.max(themeText.length, 8))));
+  const fs = 54;
   for (let i = 0; i < 9; i++) {
     const d = document.createElement('div');
     d.className = 'trow' + (i === blackRow ? ' black' : '');
@@ -317,14 +317,8 @@ function renderEntrance() {
   requestAnimationFrame(() => {
     const target = rows.clientWidth - 20;
     rows.querySelectorAll('.trow').forEach(d => {
-      d.style.letterSpacing = '0px';
-      let w = d.scrollWidth;
-      if (w > target) { // shrink font to fit, no distortion
-        d.style.fontSize = Math.floor(fs * target / w) + 'px';
-        w = d.scrollWidth;
-      }
-      const gaps = Math.max(1, themeText.length - 1);
-      if (w > 0 && w < target) d.style.letterSpacing = ((target - w) / gaps) + 'px';
+      const w = d.scrollWidth;
+      if (w > 0) { d.style.transformOrigin = 'left center'; d.style.transform = 'scaleX(' + (target / w) + ')'; }
     });
   });
   const n = unopenedCount();
