@@ -63,12 +63,10 @@ button{font-family:inherit;cursor:pointer}
 /* entrance */
 #entrance{background:#fff;z-index:10;padding:calc(18px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom))}
 #entranceTop{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #111;padding-bottom:8px;font-size:13px;color:#111}
-#entranceTheme{font-family:'Playfair Display',serif;font-weight:500;font-size:104px;line-height:1.05;letter-spacing:-.01em;color:#111;margin:18vh 0 0;white-space:nowrap}
-#mapStrip{position:relative;height:120px;margin-top:44px;overflow:hidden;background:#cddce6}
-#stripMap{position:absolute;inset:0}
-#stripMap .maplibregl-ctrl-attrib{font-size:9px}
-#stripSticker{position:absolute;right:18px;top:50%;transform:translateY(-50%) rotate(4deg);width:86px;height:86px;object-fit:contain;filter:drop-shadow(2px 3px 4px rgba(0,0,0,.3));display:none;z-index:2}
-#stripSticker.unopened{filter:brightness(0)}
+#entranceTheme{font-family:'Playfair Display',serif;font-weight:500;font-size:104px;line-height:1.05;letter-spacing:-.01em;color:#111;margin:10vh 0 0;white-space:nowrap}
+#scatter{position:relative;flex:1;margin-top:24px;min-height:180px}
+#scatter img{position:absolute;object-fit:contain;filter:drop-shadow(2px 3px 4px rgba(0,0,0,.28));cursor:pointer}
+#scatter img.unopened{filter:brightness(0)}
 #openMap{align-self:center;margin-top:auto;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;
   padding:19px 54px;border-radius:999px;letter-spacing:-.01em}
 #openMap:active{opacity:.75}
@@ -154,7 +152,7 @@ button.act.main{background:#fff;color:#111;border-color:#fff;font-weight:700}
 <div class="screen" id="entrance">
   <div id="entranceTop"><span>today</span><span id="entranceDate"></span></div>
   <h1 id="entranceTheme"></h1>
-  <div id="mapStrip"><div id="stripMap"></div><img id="stripSticker" alt=""></div>
+  <div id="scatter"></div>
   <button id="openMap">open the map</button>
 </div>
 
@@ -289,7 +287,6 @@ const store = {
 let stickers = [];
 let map = null;
 let mapStyle = null;
-let stripMap = null;
 const markers = new Map(); // id -> {marker, el, w, h}
 const isUnopened = st => st.owner !== me && !(st.opened_by || []).includes(me);
 const unopenedCount = () => stickers.filter(isUnopened).length;
@@ -298,7 +295,6 @@ function show(id) {
   document.querySelectorAll('.screen').forEach(el => el.classList.toggle('open', el.id === id));
   $('backMap').style.display = id === 'daylist' ? 'block' : 'none';
   if (id === 'mapScreen' && map) setTimeout(() => map.resize(), 50);
-  if (id === 'entrance') setTimeout(() => { initStripMap(); if (stripMap) stripMap.resize(); }, 50);
 }
 let toastTimer = null;
 function toast(msg) {
@@ -307,23 +303,6 @@ function toast(msg) {
 }
 
 /* ============ entrance ============ */
-function latestSticker() {
-  return stickers.reduce((a, st) => (!a || String(st.created_at || '') > String(a.created_at || '')) ? st : a, null);
-}
-function initStripMap() {
-  if (stripMap || !mapStyle || !$('entrance').classList.contains('open')) return;
-  try {
-    stripMap = new maplibregl.Map({container:'stripMap', style:mapStyle, center:[143,0], zoom:1.6,
-      interactive:false, attributionControl:{compact:true}}); stripMap.on('load',()=>{const a=document.querySelector('#mapStrip .maplibregl-ctrl-attrib'); if(a)a.classList.remove('maplibregl-compact-show');});
-    stripMap.on('load', positionStripMap);
-  } catch (e) { console.error(e); }
-}
-function positionStripMap() {
-  if (!stripMap) return;
-  const st = latestSticker();
-  if (st && isFinite(st.lat) && isFinite(st.lng)) stripMap.jumpTo({center:[st.lng, st.lat], zoom:9});
-  else stripMap.fitBounds([[135.5,34.69],[151.21,-33.87]], {padding:24, duration:0});
-}
 function renderEntrance() {
   const [, m, d] = today.split('-');
   $('entranceDate').textContent = Number(m) + '.' + d;
@@ -334,15 +313,26 @@ function renderEntrance() {
   if (avail && theme.scrollWidth > avail) {
     theme.style.fontSize = Math.max(38, Math.floor(104 * avail / theme.scrollWidth)) + 'px';
   }
-  const st = latestSticker();
-  const img = $('stripSticker');
-  if (st && st.sticker) {
-    img.src = st.sticker;
-    img.classList.toggle('unopened', isUnopened(st));
-    img.style.display = 'block';
-  } else img.style.display = 'none';
-  initStripMap();
-  if (stripMap) { stripMap.resize(); positionStripMap(); }
+  const area = $('scatter'); area.innerHTML = '';
+  const recent = [...stickers].filter(st => st.sticker)
+    .sort((a,b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')))
+    .slice(0, 10);
+  recent.forEach((st, i) => {
+    let h = 0; const key = String(st.id || i);
+    for (let c = 0; c < key.length; c++) h = (h * 31 + key.charCodeAt(c)) >>> 0;
+    const rnd = n => ((h >> n) % 1000) / 1000;
+    const img = document.createElement('img');
+    img.src = st.sticker; img.alt = '';
+    if (isUnopened(st)) img.className = 'unopened';
+    const size = 84 + Math.round(rnd(3) * 46);
+    img.style.width = size + 'px'; img.style.height = size + 'px';
+    img.style.left = (rnd(6) * 72) + '%';
+    img.style.top = (rnd(9) * 68) + '%';
+    img.style.transform = 'rotate(' + Math.round(-18 + rnd(12) * 36) + 'deg)';
+    img.style.zIndex = String(recent.length - i);
+    img.onclick = () => openDetail(st.id);
+    area.appendChild(img);
+  });
   const n = unopenedCount();
   $('openMap').textContent = 'open the map' + (n ? ' (' + n + ')' : '');
 }
@@ -366,7 +356,6 @@ function initMap() {
     map = new maplibregl.Map({container:'map', style, center:[138,24], zoom:2.6, minZoom:1.5, maxZoom:17, attributionControl:{compact:true}});
     map.on('zoom', applyZoomScale);
     map.on('load', renderMarkers);
-    initStripMap();
   }).catch(e => console.error(e));
 }
 function zoomFactor() {
@@ -436,7 +425,7 @@ async function openDetail(id) {
   const st = stickers.find(s => s.id === id);
   if (!st) return;
   detailId = id;
-  detailReturn = $('daylist').classList.contains('open') ? 'daylist' : 'mapScreen';
+  detailReturn = $('daylist').classList.contains('open') ? 'daylist' : ($('entrance').classList.contains('open') ? 'entrance' : 'mapScreen');
   $('detailDate').textContent = st.date.replaceAll('-', '.');
   $('detailMeta').textContent = placeLabel(st) + (st.theme_date ? ' / ' + themeFor(st.theme_date) : '') + ' / ' + st.owner;
   $('detailPhoto').src = st.photo;
@@ -449,7 +438,7 @@ async function openDetail(id) {
     renderMarkers(); renderEntrance();
   }
 }
-$('detailClose').onclick = () => { if (detailReturn === 'daylist') renderDaylist(); show(detailReturn); };
+$('detailClose').onclick = () => { if (detailReturn === 'daylist') renderDaylist(); if (detailReturn === 'entrance') renderEntrance(); show(detailReturn); };
 $('detailDelete').onclick = async () => {
   if (!detailId || !confirm('消す？')) return;
   try { await store.deleteSticker(detailId); } catch (e) { console.error(e); }
