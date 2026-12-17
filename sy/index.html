@@ -81,8 +81,14 @@ button{font-family:inherit;cursor:pointer}
   background:#111;color:#fff;font-size:34px;line-height:1;z-index:3;box-shadow:0 3px 12px rgba(0,0,0,.25)}
 #listBtn{position:absolute;left:16px;top:calc(14px + env(safe-area-inset-top));z-index:3;border:0;background:#111;color:#fff;
   font-size:14px;font-weight:700;padding:10px 16px;border-radius:999px}
-.stickerImg{display:block;filter:drop-shadow(2px 3px 3px rgba(0,0,0,.28));cursor:pointer}
+.stickerImg{display:block;filter:drop-shadow(2px 3px 3px rgba(0,0,0,.28));cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:scale .18s ease,filter .18s ease}
 .stickerImg.unopened{filter:brightness(0)}
+.stickerImg.lifted{scale:1.15;filter:drop-shadow(0 16px 16px rgba(0,0,0,.42));cursor:grabbing}
+#placeBanner{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom));z-index:7;
+  display:none;align-items:center;gap:14px;background:#111;color:#fff;padding:12px 12px 12px 20px;border-radius:999px;
+  font-size:16px;font-weight:700;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#placeBanner.show{display:flex}
+#placeCancel{border:0;background:#fff;color:#111;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px}
 #toast{position:absolute;left:16px;bottom:calc(28px + env(safe-area-inset-bottom));background:#111;color:#fff;
   padding:10px 14px;font-size:13px;z-index:6;max-width:70vw;display:none}
 
@@ -175,6 +181,7 @@ button.act:disabled{opacity:.3}
   <button id="listBtn">list</button>
   <div id="themePill"></div>
   <button id="add" aria-label="add">+</button>
+  <div id="placeBanner"><span>tap where it was taken</span><button id="placeCancel">keep center</button></div>
   <div id="toast"></div>
 </div>
 
@@ -320,6 +327,21 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 5000);
 }
 
+/* no-GPS placement: sticker saved at center, next map tap moves it */
+let placingId = null;
+async function finishPlacing(lngLat) {
+  const id = placingId; placingId = null;
+  $('placeBanner').classList.remove('show');
+  if (!id || !lngLat) return; // cancel: stays at center
+  const st = stickers.find(x => x.id === id);
+  if (st) { st.lat = lngLat.lat; st.lng = lngLat.lng; }
+  const m = markers.get(id);
+  if (m) m.marker.setLngLat([lngLat.lng, lngLat.lat]);
+  try { await store.updateSticker(id, {lat: lngLat.lat, lng: lngLat.lng}); } catch (e) { console.error(e); }
+  renderEntrance();
+}
+$('placeCancel').onclick = () => finishPlacing(null);
+
 /* ============ entrance ============ */
 function renderEntrance() {
   const [, m, d] = today.split('-');
@@ -373,6 +395,7 @@ function initMap() {
     mapStyle = style;
     map = new maplibregl.Map({container:'map', style, center:[138,24], zoom:2.6, minZoom:1.5, maxZoom:17, attributionControl:{compact:true}});
     map.on('zoom', applyZoomScale);
+    map.on('click', e => { if (placingId) finishPlacing(e.lngLat); });
     map.on('load', renderMarkers);
   }).catch(e => console.error(e));
 }
@@ -384,6 +407,68 @@ function zoomFactor() {
 function applyZoomScale() {
   const f = zoomFactor();
   markers.forEach(m => { m.el.style.width = (m.w * f) + 'px'; m.el.style.height = (m.h * f) + 'px'; });
+}
+/* tap = detail, drag before hold = map pan, long-press (own) = lift + drag */
+function attachStickerPointer(img, id, m) {
+  let press = null; // {pointerId, x, y, timer, dragging, moved, offX, offY}
+  const clearTimer = () => { if (press && press.timer) { clearTimeout(press.timer); press.timer = null; } };
+  const endDragVisual = () => {
+    img.classList.remove('lifted'); img.style.zIndex = '';
+    if (map) { map.dragPan.enable(); if (map.touchZoomRotate) map.touchZoomRotate.enable(); }
+  };
+  img.addEventListener('contextmenu', e => e.preventDefault());
+  img.addEventListener('pointerdown', e => {
+    if (press) return;
+    const st = stickers.find(x => x.id === id);
+    press = {pointerId: e.pointerId, x: e.clientX, y: e.clientY, timer: null, dragging: false, moved: false, offX: 0, offY: 0};
+    if (st && st.owner === me && !placingId) {
+      press.timer = setTimeout(() => {
+        if (!press || press.moved) return;
+        press.dragging = true;
+        const rect = map.getContainer().getBoundingClientRect();
+        const pt = map.project(m.marker.getLngLat());
+        press.offX = (press.x - rect.left) - pt.x;
+        press.offY = (press.y - rect.top) - pt.y;
+        img.classList.add('lifted'); img.style.zIndex = '10';
+        map.dragPan.disable(); if (map.touchZoomRotate) map.touchZoomRotate.disable();
+        try { img.setPointerCapture(press.pointerId); } catch (err) {}
+        if (navigator.vibrate) navigator.vibrate(10);
+      }, 400);
+    }
+  });
+  img.addEventListener('pointermove', e => {
+    if (!press || e.pointerId !== press.pointerId) return;
+    if (!press.dragging) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { press.moved = true; clearTimer(); }
+      return; // let the map pan
+    }
+    e.preventDefault();
+    const rect = map.getContainer().getBoundingClientRect();
+    const ll = map.unproject([e.clientX - rect.left - press.offX, e.clientY - rect.top - press.offY]);
+    m.marker.setLngLat(ll);
+  });
+  const finish = async (e, cancelled) => {
+    if (!press || e.pointerId !== press.pointerId) return;
+    const wasDragging = press.dragging, wasMoved = press.moved;
+    clearTimer(); press = null;
+    if (wasDragging) {
+      endDragVisual();
+      const p = m.marker.getLngLat();
+      const st = stickers.find(x => x.id === id);
+      if (st) { st.lat = p.lat; st.lng = p.lng; }
+      try { await store.updateSticker(id, {lat: p.lat, lng: p.lng}); } catch (err) { console.error(err); }
+      return;
+    }
+    if (cancelled || wasMoved) return; // it was a map pan
+    if (placingId) { // tap on a sticker also counts as the placement tap
+      const rect = map.getContainer().getBoundingClientRect();
+      finishPlacing(map.unproject([e.clientX - rect.left, e.clientY - rect.top]));
+      return;
+    }
+    openDetail(id);
+  };
+  img.addEventListener('pointerup', e => finish(e, false));
+  img.addEventListener('pointercancel', e => finish(e, true));
 }
 function renderMarkers() {
   if (!map) return;
@@ -402,28 +487,18 @@ function renderMarkers() {
         img.style.width = (base.w * f) + 'px'; img.style.height = (base.h * f) + 'px';
       };
       img.style.width = '96px'; img.style.height = '96px';
-      const marker = new maplibregl.Marker({element: img, draggable: st.owner === me})
+      const marker = new maplibregl.Marker({element: img, draggable: false})
         .setLngLat([st.lng, st.lat]).addTo(map);
-      m = {marker, el: img, w: base.w, h: base.h, draggedAt: 0};
+      m = {marker, el: img, w: base.w, h: base.h};
       // keep base dims live for zoom scaling
       Object.defineProperty(m, 'w', {get: () => base.w});
       Object.defineProperty(m, 'h', {get: () => base.h});
-      marker.on('dragstart', () => { m.draggedAt = Date.now(); });
-      marker.on('dragend', async () => {
-        m.draggedAt = Date.now();
-        const p = marker.getLngLat();
-        st.lat = p.lat; st.lng = p.lng;
-        try { await store.updateSticker(st.id, {lat: p.lat, lng: p.lng}); } catch (e) { console.error(e); }
-      });
-      img.addEventListener('click', () => {
-        if (Date.now() - m.draggedAt < 350) return; // was a drag
-        openDetail(st.id);
-      });
+      attachStickerPointer(img, st.id, m);
       markers.set(st.id, m);
     }
     m.el.classList.toggle('unopened', isUnopened(st));
     const p = m.marker.getLngLat();
-    if (Math.abs(p.lat - st.lat) > 1e-9 || Math.abs(p.lng - st.lng) > 1e-9) m.marker.setLngLat([st.lng, st.lat]);
+    if (!m.el.classList.contains('lifted') && (Math.abs(p.lat - st.lat) > 1e-9 || Math.abs(p.lng - st.lng) > 1e-9)) m.marker.setLngLat([st.lng, st.lat]);
   }
   for (const [id, m] of markers) {
     if (!seen.has(id)) { m.marker.remove(); markers.delete(id); }
@@ -522,7 +597,7 @@ function renderDaylist() {
     el.appendChild(row);
   }
 }
-$('listBtn').onclick = () => { renderDaylist(); show('daylist'); };
+$('listBtn').onclick = () => { if (placingId) return; renderDaylist(); show('daylist'); };
 $('backMap').onclick = () => show('mapScreen');
 
 /* ============ add flow: tap + cutout ============ */
@@ -537,7 +612,7 @@ async function ensureSegmenter() {
     delegate: 'CPU'}});
   return segmenter;
 }
-$('add').onclick = () => $('file').click();
+$('add').onclick = () => { if (!placingId) $('file').click(); };
 $('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   currentFile = f;
@@ -835,8 +910,15 @@ $('placeIt').onclick = async () => {
     pending = null;
     show('mapScreen');
     renderMarkers(); renderEntrance();
-    if (map) map.flyTo({center: [st.lng, st.lat], zoom: Math.max(map.getZoom(), 11)});
-    if (!hadGps) toast('位置情報がなかったから真ん中に置いた。ドラッグで動かせる');
+    if (hadGps) {
+      if (map) map.flyTo({center: [st.lng, st.lat], zoom: Math.max(map.getZoom(), 11)});
+    } else if (map) {
+      // saved at center for now; next map tap sets where it was taken
+      placingId = saved.id;
+      $('placeBanner').classList.add('show');
+    } else {
+      toast('tap where it was taken');
+    }
   } catch (err) {
     console.error(err);
     toast('置けなかった: ' + err.message);
