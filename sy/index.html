@@ -88,7 +88,7 @@ button{font-family:inherit;cursor:pointer}
   display:none;align-items:center;gap:14px;background:#111;color:#fff;padding:12px 12px 12px 20px;border-radius:999px;
   font-size:16px;font-weight:700;white-space:nowrap;box-shadow:0 4px 18px rgba(0,0,0,.3)}
 #placeBanner.show{display:flex}
-#placeCancel{border:0;background:#fff;color:#111;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px}
+#placeDone{border:0;background:#fff;color:#111;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px}
 #toast{position:absolute;left:16px;bottom:calc(28px + env(safe-area-inset-bottom));background:#111;color:#fff;
   padding:10px 14px;font-size:13px;z-index:6;max-width:70vw;display:none}
 
@@ -181,7 +181,7 @@ button.act:disabled{opacity:.3}
   <button id="listBtn">list</button>
   <div id="themePill"></div>
   <button id="add" aria-label="add">+</button>
-  <div id="placeBanner"><span>tap where it was taken</span><button id="placeCancel">keep center</button></div>
+  <div id="placeBanner"><span>drag it to where it was taken</span><button id="placeDone">done</button></div>
   <div id="toast"></div>
 </div>
 
@@ -327,20 +327,20 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 5000);
 }
 
-/* no-GPS placement: sticker saved at center, next map tap moves it */
+/* no-GPS placement: sticker at center, drag it into place, done fixes it */
 let placingId = null;
-async function finishPlacing(lngLat) {
+async function finishPlacing() {
   const id = placingId; placingId = null;
   $('placeBanner').classList.remove('show');
-  if (!id || !lngLat) return; // cancel: stays at center
-  const st = stickers.find(x => x.id === id);
-  if (st) { st.lat = lngLat.lat; st.lng = lngLat.lng; }
+  if (!id) return;
   const m = markers.get(id);
-  if (m) m.marker.setLngLat([lngLat.lng, lngLat.lat]);
-  try { await store.updateSticker(id, {lat: lngLat.lat, lng: lngLat.lng}); } catch (e) { console.error(e); }
+  const p = m ? m.marker.getLngLat() : null;
+  const st = stickers.find(x => x.id === id);
+  if (st && p) { st.lat = p.lat; st.lng = p.lng; }
+  if (p) { try { await store.updateSticker(id, {lat: p.lat, lng: p.lng}); } catch (e) { console.error(e); } }
   renderEntrance();
 }
-$('placeCancel').onclick = () => finishPlacing(null);
+$('placeDone').onclick = () => finishPlacing();
 
 /* ============ entrance ============ */
 function renderEntrance() {
@@ -395,7 +395,6 @@ function initMap() {
     mapStyle = style;
     map = new maplibregl.Map({container:'map', style, center:[138,24], zoom:2.6, minZoom:1.5, maxZoom:17, attributionControl:{compact:true}});
     map.on('zoom', applyZoomScale);
-    map.on('click', e => { if (placingId) finishPlacing(e.lngLat); });
     map.on('load', renderMarkers);
   }).catch(e => console.error(e));
 }
@@ -421,7 +420,16 @@ function attachStickerPointer(img, id, m) {
     if (press) return;
     const st = stickers.find(x => x.id === id);
     press = {pointerId: e.pointerId, x: e.clientX, y: e.clientY, timer: null, dragging: false, moved: false, offX: 0, offY: 0};
-    if (st && st.owner === me && !placingId) {
+    if (placingId === id) { // place mode: simple touch drags this sticker
+      press.dragging = true;
+      const rect = map.getContainer().getBoundingClientRect();
+      const pt = map.project(m.marker.getLngLat());
+      press.offX = (press.x - rect.left) - pt.x;
+      press.offY = (press.y - rect.top) - pt.y;
+      img.classList.add('lifted'); img.style.zIndex = '10';
+      map.dragPan.disable(); if (map.touchZoomRotate) map.touchZoomRotate.disable();
+      try { img.setPointerCapture(press.pointerId); } catch (err) {}
+    } else if (st && st.owner === me && !placingId) {
       press.timer = setTimeout(() => {
         if (!press || press.moved) return;
         press.dragging = true;
@@ -460,11 +468,7 @@ function attachStickerPointer(img, id, m) {
       return;
     }
     if (cancelled || wasMoved) return; // it was a map pan
-    if (placingId) { // tap on a sticker also counts as the placement tap
-      const rect = map.getContainer().getBoundingClientRect();
-      finishPlacing(map.unproject([e.clientX - rect.left, e.clientY - rect.top]));
-      return;
-    }
+    if (placingId) return; // place mode: only dragging the new sticker / done
     openDetail(id);
   };
   img.addEventListener('pointerup', e => finish(e, false));
@@ -913,11 +917,11 @@ $('placeIt').onclick = async () => {
     if (hadGps) {
       if (map) map.flyTo({center: [st.lng, st.lat], zoom: Math.max(map.getZoom(), 11)});
     } else if (map) {
-      // saved at center for now; next map tap sets where it was taken
+      // saved at center; drag it into place, done fixes it
       placingId = saved.id;
       $('placeBanner').classList.add('show');
     } else {
-      toast('tap where it was taken');
+      toast('drag it to where it was taken');
     }
   } catch (err) {
     console.error(err);
