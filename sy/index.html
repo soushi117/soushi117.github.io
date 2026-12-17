@@ -317,7 +317,8 @@ function renderEntrance() {
   requestAnimationFrame(() => {
     const target = rows.clientWidth - 20;
     rows.querySelectorAll('.trow').forEach(d => {
-      const w = d.scrollWidth;
+      const range = document.createRange(); range.selectNodeContents(d);
+      const w = range.getBoundingClientRect().width;
       if (w > 0) { d.style.transformOrigin = 'left center'; d.style.transform = 'scaleX(' + (target / w) + ')'; }
     });
   });
