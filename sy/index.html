@@ -94,9 +94,6 @@ button{font-family:inherit;cursor:pointer}
 #photo.dim{filter:brightness(.45) blur(3px) saturate(.85);transform:scale(1.02)}
 #draw{position:absolute;inset:0;touch-action:none;cursor:pointer}
 #tapDot{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #111;transform:translate(-50%,-50%);pointer-events:none;display:none;z-index:4}
-#cutGrid{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:2;background:repeating-linear-gradient(0deg,transparent 0 23px,rgba(255,255,255,.65) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,rgba(255,255,255,.65) 23px 24px);transition:opacity .5s ease}
-#cutGrid.on{opacity:1;animation:gridFade 1.6s ease-in-out infinite alternate}
-@keyframes gridFade{from{opacity:.25}to{opacity:.95}}
 #cutEdge{position:absolute;width:84px;height:84px;border:9px solid #fff;border-radius:46% 54% 52% 48%/55% 45% 58% 42%;background:transparent;box-shadow:0 12px 26px rgba(0,0,0,.30),inset 0 0 0 1px rgba(17,17,17,.08);pointer-events:none;display:none;z-index:3;transform:translate(-50%,-50%)}
 #cutEdge.on{display:block;animation:edgeRise 1.8s ease-in-out infinite alternate}
 @keyframes edgeRise{from{transform:translate(-50%,-42%) scale(.94) rotate(-2deg);opacity:.55}to{transform:translate(-50%,-58%) scale(1.04) rotate(2deg);opacity:1}}
@@ -186,7 +183,7 @@ button.act:disabled{opacity:.3}
 
 <div class="screen" id="sheet">
   <div id="sheetHead"><p id="hint">press the thing.</p><button id="cancel">cancel</button></div>
-  <div id="photoWrap"><img id="photo" alt=""><img id="cutPreview" alt=""><div id="cutGrid"></div><div id="cutEdge"></div><div id="tapDot"></div><canvas id="draw"></canvas></div>
+  <div id="photoWrap"><img id="photo" alt=""><img id="cutPreview" alt=""><div id="cutEdge"></div><div id="tapDot"></div><canvas id="draw"></canvas></div>
   <div id="previewBtns"><button class="act" id="redo">redo</button><button class="act main" id="cut" disabled>use this</button></div>
   <div id="status"></div>
 </div>
@@ -556,18 +553,15 @@ $('file').onchange = e => {
 const draw = $('draw');
 function pos(e) { const r = draw.getBoundingClientRect(); return {x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))}; }
 function startCutLoading(p) {
-  // restart animations every attempt (redo -> second tap included)
-  for (const id of ['cutGrid', 'cutEdge']) {
-    const el = $(id);
-    el.classList.remove('on');
-    void el.offsetWidth; /* reflow so animation restarts */
-    el.classList.add('on');
-  }
-  if (p) { const e = $('cutEdge'); e.style.left = (p.x * 100) + '%'; e.style.top = (p.y * 100) + '%'; }
+  // white edge blob only; restart animation every attempt (redo -> second tap included)
+  const e = $('cutEdge');
+  if (p) { e.style.left = (p.x * 100) + '%'; e.style.top = (p.y * 100) + '%'; }
+  e.classList.remove('on');
+  void e.offsetWidth; /* reflow so animation restarts */
+  e.classList.add('on');
   $('status').textContent = '';
 }
 function stopCutLoading() {
-  $('cutGrid').classList.remove('on');
   $('cutEdge').classList.remove('on');
 }
 function resetTap() {
@@ -666,6 +660,9 @@ async function segmentTap(p, longPress) {
   dot.style.left = (p.x * 100) + '%'; dot.style.top = (p.y * 100) + '%'; dot.style.display = 'block';
   startCutLoading(p);
   try {
+    // let the browser paint the loading edge before heavy sync work;
+    // with the model cached (redo) there is otherwise no frame to show it
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const seg = await ensureSegmenter();
     if (gen !== segGen) return;
     const img = $('photo');
@@ -679,6 +676,8 @@ async function segmentTap(p, longPress) {
     const strategies = [[p], cross(0.02), cross(0.05)];
     let fg = null, mw = 0, mh = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, ok = false;
     for (const pts of strategies) {
+      await new Promise(r => setTimeout(r, 0));
+      if (gen !== segGen) return;
       const mask = seg.segment([{brushMode: 1, point: pts, isCompleted: true}]);
       const data = mask.getAsFloat32Array(); mw = mask.width; mh = mask.height; mask.close();
       fg = cleanMask(data, mw, mh);
