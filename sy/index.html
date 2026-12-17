@@ -207,7 +207,7 @@ const DEMO = SUPABASE_URL === 'PASTE_URL' || SUPABASE_ANON_KEY === 'PASTE_ANON_K
 
 const $ = id => document.getElementById(id);
 const THEMES = ['something red','something round','a shadow','your breakfast','something blue','a door','something small','the sky right now','something old','a sign','something green','your shoes','a window','something shiny','a cat or a dog','something yellow','the ground','a cup','something soft','a bicycle','something white','a tree','something black','your bag','a staircase','something pink','a vending machine','something square','the sea or a river','a bench','something orange','a reflection','something broken','a flower','something purple','a bridge','your hand','something loud-looking','a clock','something transparent','a wall','something striped','a train or a bus','something tiny','a roof','something brown','a light','something cold-looking','a chair','something with letters','a cloud','something you want','a puddle','something gold','a corner','something moving','a plant','something forgotten','the moon or a star','something you like today'];
-const ROW_FONTS = ["'Bebas Neue',sans-serif"];
+const ROW_FONTS = ["'Oswald',sans-serif"];
 
 /* ============ identity ============ */
 let me = new URLSearchParams(location.search).get('me') || localStorage.getItem('sy_me');
@@ -312,7 +312,7 @@ function renderEntrance() {
     const t = document.createElementNS('http://www.w3.org/2000/svg','text');
     t.setAttribute('x','0'); t.setAttribute('y','39');
     t.setAttribute('textLength','1000'); t.setAttribute('lengthAdjust','spacingAndGlyphs');
-    t.setAttribute('font-size','54');
+    t.setAttribute('font-size','54'); t.setAttribute('font-weight','600');
     t.style.fontFamily = ROW_FONTS[i % ROW_FONTS.length];
     t.setAttribute('fill', i === blackRow ? '#111' : '#d6d1c4');
     t.textContent = themeText;
