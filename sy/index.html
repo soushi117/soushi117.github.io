@@ -1,0 +1,697 @@
+<!doctype html>
+<!--
+  s.y. — two-person sticker map
+  =============================
+  SETUP (Supabase, free tier, no storage bucket needed — images are
+  downsized data URLs stored in rows):
+
+  1. Create a Supabase project, open SQL editor, run:
+
+     create table stickers (
+       id uuid primary key default gen_random_uuid(),
+       owner text not null,
+       created_at timestamptz not null default now(),
+       date date not null,
+       lat double precision not null,
+       lng double precision not null,
+       text text not null default '',
+       theme_date date,
+       photo text not null,
+       sticker text not null,
+       opened_by jsonb not null default '[]'::jsonb
+     );
+     create table themes (
+       date date primary key,
+       text text not null,
+       black_row int not null
+     );
+     alter table stickers enable row level security;
+     alter table themes enable row level security;
+     create policy "open" on stickers for all using (true) with check (true);
+     create policy "open" on themes for all using (true) with check (true);
+
+     (Permissive policies: anyone with the anon key + URL can read/write.
+      Fine for a private two-person app whose link is not shared.)
+
+  2. Paste the project URL and anon key into CONFIG below.
+     Until then the app runs in local demo mode (localStorage only).
+
+  3. Personal links:  .../sy/?me=s   and   .../sy/?me=y
+-->
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>s.y.</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Playfair+Display:ital,wght@0,800;1,800&family=Oswald:wght@600&family=Space+Grotesk:wght@700&family=DM+Serif+Display&family=Anton&family=Libre+Baskerville:ital,wght@1,700&family=Archivo:ital,wght@1,800&family=Zilla+Slab:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#fff;font-family:Helvetica,Arial,sans-serif;color:#111;overscroll-behavior:none}
+button{font-family:inherit;cursor:pointer}
+.screen{position:fixed;inset:0;display:none}
+.screen.open{display:flex;flex-direction:column}
+
+/* identity */
+#pick{align-items:center;justify-content:center;gap:18px;background:#fff;z-index:50}
+#pick p{font-size:15px;color:#555;margin:0}
+#pick .row{display:flex;gap:14px}
+#pick button{width:96px;height:96px;border:2px solid #111;background:#fff;font-size:40px;font-weight:700}
+#pick button:active{background:#111;color:#fff}
+
+/* entrance */
+#entrance{background:#fff;z-index:10;padding:env(safe-area-inset-top) 0 calc(18px + env(safe-area-inset-bottom))}
+#rows{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;overflow:hidden;padding:8px 6px 0}
+.trow{white-space:nowrap;line-height:1;color:#e9e9e4;transform-origin:left center;filter:blur(.45px);letter-spacing:-.03em}
+.trow.black{color:#111}
+#openMap{align-self:center;margin-top:10px;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;
+  padding:19px 54px;border-radius:999px;letter-spacing:-.01em}
+#openMap:active{opacity:.75}
+
+/* map */
+#mapScreen{background:#a9cbe8;z-index:5}
+#map{position:absolute;inset:0}
+#themePill{position:absolute;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  background:#fff;border-radius:999px;padding:10px 20px;font-size:15px;font-weight:700;white-space:nowrap;
+  box-shadow:0 2px 10px rgba(0,0,0,.14);z-index:3;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#add{position:absolute;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));width:60px;height:60px;border:0;border-radius:50%;
+  background:#111;color:#fff;font-size:34px;line-height:1;z-index:3;box-shadow:0 3px 12px rgba(0,0,0,.25)}
+#listBtn{position:absolute;left:16px;top:calc(14px + env(safe-area-inset-top));z-index:3;border:0;background:#111;color:#fff;
+  font-size:14px;font-weight:700;padding:10px 16px;border-radius:999px}
+.stickerImg{display:block;filter:drop-shadow(2px 3px 3px rgba(0,0,0,.28));cursor:pointer}
+.stickerImg.unopened{filter:brightness(0)}
+#toast{position:absolute;left:16px;bottom:calc(28px + env(safe-area-inset-bottom));background:#111;color:#fff;
+  padding:10px 14px;font-size:13px;z-index:6;max-width:70vw;display:none}
+
+/* circle sheet */
+#sheet{background:#fff7e6;z-index:20;padding:calc(24px + env(safe-area-inset-top)) 22px 22px;align-items:flex-start}
+#hint{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 6px}
+#sub{font-size:13px;color:#555;margin:0 0 18px}
+#photoWrap{position:relative;max-width:100%;max-height:56vh;align-self:center;box-shadow:8px 8px 0 #111}
+#photo{display:block;max-width:100%;max-height:56vh}
+#draw{position:absolute;inset:0;touch-action:none}
+.btnrow{display:flex;gap:10px;margin-top:22px;align-self:center;flex-wrap:wrap;justify-content:center}
+button.act{border:2px solid #111;background:#fff;color:#111;padding:12px 18px;font-size:15px;border-radius:0}
+button.act.main{background:#111;color:#fff}
+#status{margin-top:14px;font-size:14px;color:#333;min-height:20px;text-align:center;align-self:center;max-width:100%;overflow-wrap:anywhere}
+
+/* writing */
+#write{background:#fff;z-index:20;padding:calc(26px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom));align-items:center;overflow-y:auto}
+#writeSticker{max-width:190px;max-height:190px;filter:drop-shadow(2px 3px 3px rgba(0,0,0,.25))}
+#writeText{width:100%;height:220px;margin-top:26px;border:2px solid #e3e3de;padding:14px;font-size:17px;
+  font-family:inherit;resize:none;outline:none;border-radius:0}
+#writeText:focus{border-color:#111}
+#themeRow{width:100%;display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+#themeRow span{font-size:16px;font-weight:700}
+#themeToggle{width:66px;height:38px;border:0;border-radius:999px;background:#ddd;position:relative;flex:none}
+#themeToggle::after{content:'';position:absolute;top:4px;left:4px;width:30px;height:30px;border-radius:50%;background:#fff;transition:left .15s}
+#themeToggle.on{background:#111}
+#themeToggle.on::after{left:32px}
+#dateRow{width:100%;display:flex;align-items:center;justify-content:space-between;margin-top:16px}
+#dateRow span{font-size:14px;color:#777}
+#dateInput{font-size:16px;font-family:inherit;border:0;border-bottom:2px solid #e3e3de;padding:4px 2px;outline:none;background:none}
+#placeIt{margin-top:auto;border:0;background:#111;color:#fff;font-size:21px;font-weight:700;padding:18px 64px;border-radius:999px}
+#placeIt:disabled{opacity:.4}
+#writeCancel{margin-top:14px;border:0;background:none;color:#999;font-size:14px}
+
+/* detail */
+#detail{background:#fff;z-index:30;padding:calc(30px + env(safe-area-inset-top)) 22px calc(20px + env(safe-area-inset-bottom));overflow-y:auto}
+#detailDate{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:0}
+#detailMeta{font-size:13px;color:#999;margin:6px 0 18px;font-family:ui-monospace,Menlo,monospace}
+#detailPhoto{width:100%;display:block}
+#detailText{font-size:17px;line-height:1.75;white-space:pre-wrap;margin:20px 0 0;overflow-wrap:anywhere}
+#detailBtns{display:flex;gap:10px;margin-top:34px;align-items:center}
+#detailClose{border:0;background:#111;color:#fff;font-size:17px;font-weight:700;padding:14px 42px;border-radius:999px}
+#detailDelete{border:0;background:none;color:#c33;font-size:14px;margin-left:auto}
+
+/* day list */
+#daylist{background:#34423a;z-index:15;padding:calc(24px + env(safe-area-inset-top)) 16px 110px;overflow-y:auto}
+.dayHead{color:#fff;font-size:19px;font-weight:700;letter-spacing:.01em;margin:26px 2px 8px}
+.dayHead:first-child{margin-top:0}
+.dayRow{display:flex;flex-wrap:wrap}
+.dayCell{width:78px;height:92px;display:flex;align-items:center;justify-content:center}
+.dayCell img{max-width:70px;max-height:84px;filter:drop-shadow(2px 3px 3px rgba(0,0,0,.35));cursor:pointer}
+.dayCell img.unopened{filter:brightness(0)}
+.dayEmpty{color:rgba(255,255,255,.45);font-size:14px;margin:4px 2px 0}
+#backMap{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
+  border:0;background:#fff;color:#111;font-size:18px;font-weight:700;padding:16px 48px;border-radius:0;z-index:16;display:none}
+</style></head><body>
+
+<div class="screen" id="pick">
+  <p>どっち？</p>
+  <div class="row"><button data-me="s">s</button><button data-me="y">y</button></div>
+</div>
+
+<div class="screen" id="entrance">
+  <div id="rows"></div>
+  <button id="openMap">open the map</button>
+</div>
+
+<div class="screen" id="mapScreen">
+  <div id="map"></div>
+  <button id="listBtn">list</button>
+  <div id="themePill"></div>
+  <button id="add" aria-label="add">+</button>
+  <div id="toast"></div>
+</div>
+
+<div class="screen" id="daylist"></div>
+<button id="backMap">back to map</button>
+
+<div class="screen" id="sheet">
+  <p id="hint">circle the thing.</p><p id="sub">切り抜きたいものを指でざっくり囲んで</p>
+  <div id="photoWrap"><img id="photo" alt=""><canvas id="draw"></canvas></div>
+  <div class="btnrow">
+    <button class="act" id="redo">やり直し</button>
+    <button class="act" id="cancel">やめる</button>
+    <button class="act main" id="cut">これで切り抜く</button>
+  </div>
+  <div id="status"></div>
+</div>
+
+<div class="screen" id="write">
+  <img id="writeSticker" alt="">
+  <textarea id="writeText" placeholder="write something..."></textarea>
+  <div id="themeRow"><span id="themeLabel">today's theme</span><button id="themeToggle" aria-label="theme"></button></div>
+  <div id="dateRow"><span>date</span><input type="date" id="dateInput"></div>
+  <button id="placeIt">place it</button>
+  <button id="writeCancel">やめる</button>
+</div>
+
+<div class="screen" id="detail">
+  <p id="detailDate"></p>
+  <p id="detailMeta"></p>
+  <img id="detailPhoto" alt="">
+  <p id="detailText"></p>
+  <div id="detailBtns">
+    <button id="detailClose">close</button>
+    <button id="detailDelete" style="display:none">delete</button>
+  </div>
+</div>
+
+<input type="file" id="file" accept="image/*" hidden>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script type="module">
+import { FilesetResolver, InteractiveSegmenter } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
+
+/* ============ CONFIG ============ */
+const SUPABASE_URL = 'PASTE_URL';
+const SUPABASE_ANON_KEY = 'PASTE_ANON_KEY';
+const DEMO = SUPABASE_URL === 'PASTE_URL' || SUPABASE_ANON_KEY === 'PASTE_ANON_KEY';
+
+const $ = id => document.getElementById(id);
+const THEMES = ['something red','something round','a shadow','your breakfast','something blue','a door','something small','the sky right now','something old','a sign','something green','your shoes','a window','something shiny','a cat or a dog','something yellow','the ground','a cup','something soft','a bicycle','something white','a tree','something black','your bag','a staircase','something pink','a vending machine','something square','the sea or a river','a bench','something orange','a reflection','something broken','a flower','something purple','a bridge','your hand','something loud-looking','a clock','something transparent','a wall','something striped','a train or a bus','something tiny','a roof','something brown','a light','something cold-looking','a chair','something with letters','a cloud','something you want','a puddle','something gold','a corner','something moving','a plant','something forgotten','the moon or a star','something you like today'];
+const ROW_FONTS = ["'Archivo Black',Helvetica,sans-serif","'Playfair Display',serif","'Oswald',sans-serif","'Space Grotesk',sans-serif","'DM Serif Display',serif","'Anton',sans-serif","'Libre Baskerville',serif","'Archivo',Helvetica,sans-serif","'Zilla Slab',serif"];
+
+/* ============ identity ============ */
+let me = new URLSearchParams(location.search).get('me') || localStorage.getItem('sy_me');
+if (me !== 's' && me !== 'y') me = null;
+if (me) localStorage.setItem('sy_me', me);
+const other = () => me === 's' ? 'y' : 's';
+
+/* ============ dates / theme ============ */
+function jstToday() {
+  return new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+}
+const today = jstToday();
+function themeFor(dateStr) {
+  const days = Math.floor(Date.parse(dateStr + 'T00:00:00Z') / 86400000);
+  return THEMES[((days % THEMES.length) + THEMES.length) % THEMES.length];
+}
+const themeText = themeFor(today);
+let blackRow = (() => { // deterministic fallback; replaced by shared random row if Supabase has one
+  let h = 0; const s = today + themeText;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h % 9;
+})();
+
+/* ============ storage ============ */
+const sbHeaders = () => ({'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json'});
+async function sb(path, opts = {}) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + path, {...opts, headers: {...sbHeaders(), ...(opts.headers || {})}});
+  if (!r.ok) throw new Error('supabase ' + r.status);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+const store = {
+  async loadStickers() {
+    if (DEMO) return JSON.parse(localStorage.getItem('sy_stickers') || '[]');
+    return sb('stickers?select=*&order=created_at.asc');
+  },
+  async insertSticker(st) {
+    if (DEMO) {
+      const all = await this.loadStickers(); all.push(st);
+      localStorage.setItem('sy_stickers', JSON.stringify(all)); return st;
+    }
+    const rows = await sb('stickers', {method:'POST', headers:{'Prefer':'return=representation'}, body: JSON.stringify(st)});
+    return rows[0];
+  },
+  async updateSticker(id, patch) {
+    if (DEMO) {
+      const all = await this.loadStickers();
+      const i = all.findIndex(s => s.id === id);
+      if (i >= 0) { Object.assign(all[i], patch); localStorage.setItem('sy_stickers', JSON.stringify(all)); }
+      return;
+    }
+    await sb('stickers?id=eq.' + id, {method:'PATCH', body: JSON.stringify(patch)});
+  },
+  async deleteSticker(id) {
+    if (DEMO) {
+      const all = (await this.loadStickers()).filter(s => s.id !== id);
+      localStorage.setItem('sy_stickers', JSON.stringify(all)); return;
+    }
+    await sb('stickers?id=eq.' + id, {method:'DELETE'});
+  },
+  async loadThemeRow() {
+    if (DEMO) return null;
+    const rows = await sb('themes?date=eq.' + today + '&select=*');
+    if (rows.length) return rows[0];
+    // first client of the day decides the black row, completely at random
+    const row = {date: today, text: themeText, black_row: Math.floor(Math.random() * 9)};
+    try {
+      const ins = await sb('themes', {method:'POST', headers:{'Prefer':'return=representation'}, body: JSON.stringify(row)});
+      return ins[0];
+    } catch (e) { // someone else inserted first
+      const again = await sb('themes?date=eq.' + today + '&select=*');
+      return again[0] || null;
+    }
+  }
+};
+
+/* ============ state ============ */
+let stickers = [];
+let map = null;
+const markers = new Map(); // id -> {marker, el, w, h}
+const isUnopened = st => st.owner !== me && !(st.opened_by || []).includes(me);
+const unopenedCount = () => stickers.filter(isUnopened).length;
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(el => el.classList.toggle('open', el.id === id));
+  $('backMap').style.display = id === 'daylist' ? 'block' : 'none';
+  if (id === 'mapScreen' && map) setTimeout(() => map.resize(), 50);
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 5000);
+}
+
+/* ============ entrance ============ */
+function renderEntrance() {
+  const rows = $('rows'); rows.innerHTML = '';
+  const fs = Math.max(26, Math.min(58, Math.floor(660 / Math.max(themeText.length, 8))));
+  for (let i = 0; i < 9; i++) {
+    const d = document.createElement('div');
+    d.className = 'trow' + (i === blackRow ? ' black' : '');
+    d.style.fontFamily = ROW_FONTS[i % ROW_FONTS.length];
+    d.style.fontSize = fs + 'px';
+    d.textContent = themeText;
+    rows.appendChild(d);
+  }
+  requestAnimationFrame(() => {
+    const target = rows.clientWidth - 12;
+    rows.querySelectorAll('.trow').forEach(d => {
+      const w = d.scrollWidth;
+      if (w > 0) d.style.transform = 'scaleX(' + (target / w) + ')';
+    });
+  });
+  const n = unopenedCount();
+  $('openMap').textContent = 'open the map' + (n ? ' (' + n + ')' : '');
+}
+
+/* ============ map ============ */
+function initMap() {
+  fetch('https://tiles.openfreemap.org/styles/positron').then(r => r.json()).then(style => {
+    const colors = {background:'#fff7e6', park:'#b2d6a0', water:'#7eb2d8', landcover_wood:'#b2d6a0', landuse_residential:'#f6eedc', building:'#efe3cb'};
+    style.layers = style.layers.filter(l => l.type !== 'symbol').map(l => {
+      l.paint = l.paint || {};
+      if (l.id === 'background') l.paint['background-color'] = colors.background;
+      if (colors[l.id] && l.type === 'fill') l.paint['fill-color'] = colors[l.id];
+      if (l.id === 'waterway') l.paint['line-color'] = '#7eb2d8';
+      if (l.id.startsWith('boundary')) { l.paint['line-color'] = '#2b2b2b'; l.paint['line-opacity'] = .55; }
+      if (l.id.includes('casing')) l.paint['line-color'] = '#beb4a0';
+      if (l.id.includes('inner') || l.id === 'highway_minor' || l.id === 'highway_path') l.paint['line-color'] = '#fffcf4';
+      if (l.id.startsWith('railway')) l.paint['line-color'] = '#9a9a9a';
+      return l;
+    });
+    map = new maplibregl.Map({container:'map', style, center:[138,24], zoom:2.6, minZoom:1.5, maxZoom:17, attributionControl:{compact:true}});
+    map.on('zoom', applyZoomScale);
+    map.on('load', renderMarkers);
+  }).catch(e => console.error(e));
+}
+function zoomFactor() {
+  if (!map) return 1;
+  const z = map.getZoom();
+  return z < 4 ? 0.32 : z < 7 ? 0.5 : z < 10 ? 0.72 : 1;
+}
+function applyZoomScale() {
+  const f = zoomFactor();
+  markers.forEach(m => { m.el.style.width = (m.w * f) + 'px'; m.el.style.height = (m.h * f) + 'px'; });
+}
+function renderMarkers() {
+  if (!map) return;
+  const seen = new Set();
+  for (const st of stickers) {
+    seen.add(st.id);
+    let m = markers.get(st.id);
+    if (!m) {
+      const img = document.createElement('img');
+      img.className = 'stickerImg'; img.src = st.sticker; img.alt = '';
+      const base = {w: 96, h: 96};
+      img.onload = () => {
+        const ar = img.naturalHeight / Math.max(1, img.naturalWidth);
+        base.h = Math.round(96 * ar);
+        const f = zoomFactor();
+        img.style.width = (base.w * f) + 'px'; img.style.height = (base.h * f) + 'px';
+      };
+      img.style.width = '96px'; img.style.height = '96px';
+      const marker = new maplibregl.Marker({element: img, draggable: st.owner === me})
+        .setLngLat([st.lng, st.lat]).addTo(map);
+      m = {marker, el: img, w: base.w, h: base.h, draggedAt: 0};
+      // keep base dims live for zoom scaling
+      Object.defineProperty(m, 'w', {get: () => base.w});
+      Object.defineProperty(m, 'h', {get: () => base.h});
+      marker.on('dragstart', () => { m.draggedAt = Date.now(); });
+      marker.on('dragend', async () => {
+        m.draggedAt = Date.now();
+        const p = marker.getLngLat();
+        st.lat = p.lat; st.lng = p.lng;
+        try { await store.updateSticker(st.id, {lat: p.lat, lng: p.lng}); } catch (e) { console.error(e); }
+      });
+      img.addEventListener('click', () => {
+        if (Date.now() - m.draggedAt < 350) return; // was a drag
+        openDetail(st.id);
+      });
+      markers.set(st.id, m);
+    }
+    m.el.classList.toggle('unopened', isUnopened(st));
+    const p = m.marker.getLngLat();
+    if (Math.abs(p.lat - st.lat) > 1e-9 || Math.abs(p.lng - st.lng) > 1e-9) m.marker.setLngLat([st.lng, st.lat]);
+  }
+  for (const [id, m] of markers) {
+    if (!seen.has(id)) { m.marker.remove(); markers.delete(id); }
+  }
+  applyZoomScale();
+}
+
+/* ============ detail ============ */
+let detailId = null;
+function placeLabel(st) {
+  const near = (lat, lng) => Math.abs(st.lat - lat) < 1.2 && Math.abs(st.lng - lng) < 1.2;
+  if (near(34.69, 135.50)) return 'osaka';
+  if (near(-33.87, 151.21)) return 'sydney';
+  return st.lat.toFixed(2) + ', ' + st.lng.toFixed(2);
+}
+async function openDetail(id) {
+  const st = stickers.find(s => s.id === id);
+  if (!st) return;
+  detailId = id;
+  $('detailDate').textContent = st.date.replaceAll('-', '.');
+  $('detailMeta').textContent = placeLabel(st) + (st.theme_date ? ' / ' + themeFor(st.theme_date) : '') + ' / ' + st.owner;
+  $('detailPhoto').src = st.photo;
+  $('detailText').textContent = st.text || '';
+  $('detailDelete').style.display = st.owner === me ? 'block' : 'none';
+  show('detail');
+  if (isUnopened(st)) {
+    st.opened_by = [...(st.opened_by || []), me];
+    try { await store.updateSticker(st.id, {opened_by: st.opened_by}); } catch (e) { console.error(e); }
+    renderMarkers(); renderEntrance();
+  }
+}
+$('detailClose').onclick = () => show('mapScreen');
+$('detailDelete').onclick = async () => {
+  if (!detailId || !confirm('消す？')) return;
+  try { await store.deleteSticker(detailId); } catch (e) { console.error(e); }
+  stickers = stickers.filter(s => s.id !== detailId);
+  detailId = null;
+  renderMarkers(); renderEntrance();
+  show('mapScreen');
+};
+
+/* ============ day list ============ */
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+function renderDaylist() {
+  const el = $('daylist'); el.innerHTML = '';
+  const byDate = new Map();
+  for (const st of stickers) {
+    if (!byDate.has(st.date)) byDate.set(st.date, []);
+    byDate.get(st.date).push(st);
+  }
+  if (!byDate.has(today)) byDate.set(today, []);
+  const dates = [...byDate.keys()].sort().reverse();
+  for (const date of dates) {
+    const head = document.createElement('div');
+    head.className = 'dayHead'; head.textContent = date.replaceAll('-', '.');
+    el.appendChild(head);
+    const list = byDate.get(date);
+    if (!list.length) {
+      const e = document.createElement('p');
+      e.className = 'dayEmpty'; e.textContent = '—';
+      el.appendChild(e); continue;
+    }
+    const row = document.createElement('div'); row.className = 'dayRow';
+    for (const st of list) {
+      const h = hashStr(String(st.id));
+      const cell = document.createElement('div'); cell.className = 'dayCell';
+      const img = document.createElement('img');
+      img.src = st.sticker; img.alt = '';
+      if (isUnopened(st)) img.className = 'unopened';
+      const size = 54 + (h % 15);              // 54–68px, varied
+      const tilt = (h % 25) - 12;              // -12°..+12°
+      const jx = ((h >> 5) % 9) - 4, jy = ((h >> 9) % 11) - 5;
+      img.style.width = size + 'px';
+      img.style.transform = 'translate(' + jx + 'px,' + jy + 'px) rotate(' + tilt + 'deg)';
+      img.onclick = () => openDetail(st.id);
+      cell.appendChild(img); row.appendChild(cell);
+    }
+    el.appendChild(row);
+  }
+}
+$('listBtn').onclick = () => { renderDaylist(); show('daylist'); };
+$('backMap').onclick = () => show('mapScreen');
+
+/* ============ add flow: circle + cutout ============ */
+let segmenter = null, points = [], drawing = false, currentFile = null;
+let pending = null; // {cutCanvas, silCanvas, gps, exifDate, photoDataUrl}
+async function ensureSegmenter() {
+  if (segmenter) return segmenter;
+  $('status').textContent = '切り抜きの準備中…（最初だけ少し待つ）';
+  const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm');
+  segmenter = await InteractiveSegmenter.createFromOptions(vision, {baseOptions: {
+    modelAssetPath: 'https://huggingface.co/litert-community/MediaPipe-InteractiveSegmenter-MagicTouch/resolve/main/interactive_segmentation.task',
+    delegate: 'CPU'}});
+  return segmenter;
+}
+$('add').onclick = () => $('file').click();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  currentFile = f;
+  $('photo').onload = () => {
+    const img = $('photo'), c = $('draw');
+    c.width = img.clientWidth; c.height = img.clientHeight;
+    points = []; c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    $('status').textContent = '';
+  };
+  $('photo').src = URL.createObjectURL(f);
+  show('sheet');
+  e.target.value = '';
+};
+const draw = $('draw');
+function pos(e) { const r = draw.getBoundingClientRect(); return {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}; }
+draw.addEventListener('pointerdown', e => { drawing = true; points = [pos(e)]; draw.setPointerCapture(e.pointerId); });
+draw.addEventListener('pointermove', e => {
+  if (!drawing) return; points.push(pos(e));
+  const ctx = draw.getContext('2d');
+  ctx.strokeStyle = '#0044ff'; ctx.lineWidth = 5; ctx.shadowColor = '#fff'; ctx.shadowBlur = 4; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  points.forEach((p, i) => { const x = p.x * draw.width, y = p.y * draw.height; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+});
+draw.addEventListener('pointerup', () => drawing = false);
+$('redo').onclick = () => { points = []; draw.getContext('2d').clearRect(0, 0, draw.width, draw.height); };
+$('cancel').onclick = () => show('mapScreen');
+function interiorPoints(pts) {
+  const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  const out = [{x: cx, y: cy}];
+  for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 24))) {
+    out.push({x: cx + (pts[i].x - cx) * 0.55, y: cy + (pts[i].y - cy) * 0.55});
+    out.push({x: cx + (pts[i].x - cx) * 0.3, y: cy + (pts[i].y - cy) * 0.3});
+  }
+  return out;
+}
+function downsizedPhotoDataUrl(img) {
+  const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+$('cut').onclick = async () => {
+  if (points.length < 5) { $('status').textContent = '先に囲んでね'; return; }
+  try {
+    const seg = await ensureSegmenter();
+    $('status').textContent = '切り抜き中…';
+    const img = $('photo');
+    const scale = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    const work = document.createElement('canvas'); work.width = w; work.height = h;
+    work.getContext('2d').drawImage(img, 0, 0, w, h);
+    seg.setImage(work);
+    const strategies = [interiorPoints(points), [interiorPoints(points)[0]],
+      points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 20)) === 0)];
+    let data = null, mw = 0, mh = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, ok = false;
+    for (const pts of strategies) {
+      const mask = seg.segment([{brushMode: 1, point: pts, isCompleted: true}]);
+      data = mask.getAsFloat32Array(); mw = mask.width; mh = mask.height; mask.close();
+      x0 = mw; y0 = mh; x1 = 0; y1 = 0; let hit = 0;
+      for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++)
+        if (data[y * mw + x] > 0.5) { hit++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const frac = hit / (mw * mh);
+      if (frac > 0.002 && frac < 0.85 && x1 > x0 && y1 > y0) { ok = true; break; }
+    }
+    if (!ok) { $('status').textContent = 'うまく切り抜けなかった。対象を少し小さめに囲むか、別の写真で試してみて'; return; }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const src = work.getContext('2d').getImageData(0, 0, w, h).data;
+    const cut = document.createElement('canvas'); cut.width = bw; cut.height = bh;
+    const cctx = cut.getContext('2d'); const cimg = cctx.createImageData(bw, bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const mx = Math.min(mw - 1, Math.floor((x0 + x) / w * mw)), my = Math.min(mh - 1, Math.floor((y0 + y) / h * mh));
+      if (data[my * mw + mx] > 0.5) {
+        const si = ((y0 + y) * w + (x0 + x)) * 4, di = (y * bw + x) * 4;
+        cimg.data[di] = src[si]; cimg.data[di + 1] = src[si + 1]; cimg.data[di + 2] = src[si + 2]; cimg.data[di + 3] = 255;
+      }
+    }
+    cctx.putImageData(cimg, 0, 0);
+    const sil = document.createElement('canvas'); sil.width = bw; sil.height = bh;
+    const sctx = sil.getContext('2d'); sctx.drawImage(cut, 0, 0);
+    sctx.globalCompositeOperation = 'source-in'; sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, bw, bh);
+    let gps = null, exifDate = null;
+    try {
+      const g = await exifr.gps(currentFile);
+      if (g && isFinite(g.latitude) && isFinite(g.longitude)) gps = {lat: g.latitude, lng: g.longitude};
+    } catch (e) {}
+    try {
+      const ex = await exifr.parse(currentFile, ['DateTimeOriginal', 'CreateDate']);
+      const d = ex && (ex.DateTimeOriginal || ex.CreateDate);
+      if (d instanceof Date && !isNaN(d)) exifDate = new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit'}).format(d);
+    } catch (e) {}
+    pending = {cut, sil, gps, photoDataUrl: downsizedPhotoDataUrl(img)};
+    $('writeSticker').src = makeSticker(false).dataUrl;
+    $('writeText').value = '';
+    $('themeToggle').classList.remove('on');
+    $('themeLabel').textContent = "today's theme — " + themeText;
+    $('dateInput').value = exifDate || today;
+    show('write');
+  } catch (err) {
+    console.error(err);
+    $('status').textContent = '失敗した: ' + err.message;
+  }
+};
+
+/* sticker with white or hologram border, baked into PNG (max 480px) */
+function makeSticker(holo) {
+  const {cut, sil} = pending;
+  const bw = cut.width, bh = cut.height;
+  const pad = Math.max(6, Math.round(Math.max(bw, bh) * 0.045));
+  const border = document.createElement('canvas'); border.width = bw; border.height = bh;
+  const bctx = border.getContext('2d');
+  bctx.drawImage(sil, 0, 0);
+  bctx.globalCompositeOperation = 'source-in';
+  if (holo) {
+    const g = bctx.createLinearGradient(0, 0, bw, bh);
+    ['#ff9ad5', '#ffe29a', '#9affc4', '#9ad5ff', '#c49aff', '#ff9ad5'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+    bctx.fillStyle = g;
+  } else bctx.fillStyle = '#fff';
+  bctx.fillRect(0, 0, bw, bh);
+  const full = document.createElement('canvas'); full.width = bw + pad * 2; full.height = bh + pad * 2;
+  const fx = full.getContext('2d');
+  for (let a = 0; a < Math.PI * 2; a += Math.PI / 24) fx.drawImage(border, pad + Math.cos(a) * pad, pad + Math.sin(a) * pad);
+  fx.drawImage(cut, pad, pad);
+  const scale = Math.min(1, 480 / Math.max(full.width, full.height));
+  const out = document.createElement('canvas');
+  out.width = Math.round(full.width * scale); out.height = Math.round(full.height * scale);
+  out.getContext('2d').drawImage(full, 0, 0, out.width, out.height);
+  return {dataUrl: out.toDataURL('image/png')};
+}
+
+/* ============ writing / place ============ */
+$('themeToggle').onclick = () => {
+  const on = $('themeToggle').classList.toggle('on');
+  if (pending) $('writeSticker').src = makeSticker(on).dataUrl;
+};
+$('writeCancel').onclick = () => { pending = null; show('mapScreen'); };
+$('placeIt').onclick = async () => {
+  if (!pending) return;
+  $('placeIt').disabled = true;
+  try {
+    const isTheme = $('themeToggle').classList.contains('on');
+    const center = map ? map.getCenter() : {lat: 34.69, lng: 135.50};
+    const hadGps = !!pending.gps;
+    const place = pending.gps || center;
+    const st = {
+      id: (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2)),
+      owner: me,
+      created_at: new Date().toISOString(),
+      date: $('dateInput').value || today,
+      lat: place.lat, lng: place.lng,
+      text: $('writeText').value.trim(),
+      theme_date: isTheme ? today : null,
+      photo: pending.photoDataUrl,
+      sticker: makeSticker(isTheme).dataUrl,
+      opened_by: [me]
+    };
+    if (isTheme) { // one theme answer per person per day: unflag the old one
+      for (const old of stickers.filter(s => s.owner === me && s.theme_date === today)) {
+        old.theme_date = null;
+        try { await store.updateSticker(old.id, {theme_date: null}); } catch (e) { console.error(e); }
+      }
+    }
+    const saved = await store.insertSticker(st);
+    stickers.push(saved);
+    pending = null;
+    show('mapScreen');
+    renderMarkers(); renderEntrance();
+    if (map) map.flyTo({center: [st.lng, st.lat], zoom: Math.max(map.getZoom(), 11)});
+    if (!hadGps) toast('位置情報がなかったから真ん中に置いた。ドラッグで動かせる');
+  } catch (err) {
+    console.error(err);
+    alert('置けなかった: ' + err.message);
+  } finally {
+    $('placeIt').disabled = false;
+  }
+};
+
+/* ============ boot / sync ============ */
+async function refresh() {
+  try {
+    stickers = await store.loadStickers();
+    renderMarkers(); renderEntrance();
+    if ($('daylist').classList.contains('open')) renderDaylist();
+  } catch (e) { console.error(e); }
+}
+async function boot() {
+  if (!me) {
+    show('pick');
+    document.querySelectorAll('#pick button').forEach(b => b.onclick = () => {
+      me = b.dataset.me; localStorage.setItem('sy_me', me); boot();
+    });
+    return;
+  }
+  $('themePill').textContent = 'today: ' + themeText;
+  renderEntrance();
+  show('entrance');
+  initMap();
+  try {
+    const row = await store.loadThemeRow();
+    if (row && Number.isInteger(row.black_row)) { blackRow = row.black_row % 9; renderEntrance(); }
+  } catch (e) { console.error(e); }
+  await refresh();
+  if (!DEMO) setInterval(refresh, 20000);
+}
+$('openMap').onclick = () => show('mapScreen');
+window.addEventListener('resize', renderEntrance);
+boot();
+</script></body></html>
