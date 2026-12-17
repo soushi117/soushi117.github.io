@@ -322,38 +322,23 @@ function renderEntrance() {
     theme.style.fontSize = Math.max(38, Math.floor(104 * avail / theme.scrollWidth)) + 'px';
   }
   const area = $('scatter'); area.innerHTML = '';
-  const recent = [...stickers].filter(st => st.sticker)
-    .sort((a,b) => String(b.created_at || b.date || '').localeCompare(String(a.created_at || a.date || '')))
-    .slice(0, 10);
-  // jittered slots: every sticker gets its own cell, so none can fully hide another
-  const cols = recent.length <= 4 ? 2 : 3;
-  const rows = Math.max(1, Math.ceil(recent.length / cols));
-  // shuffle slot order (seeded by the set of ids) so it doesn't read as a grid
-  const slots = recent.map((_, i) => i);
-  let seed = 0;
-  recent.forEach(st => { const k = String(st.id || ''); for (let c = 0; c < k.length; c++) seed = (seed * 31 + k.charCodeAt(c)) >>> 0; });
-  for (let i = slots.length - 1; i > 0; i--) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const j = seed % (i + 1); [slots[i], slots[j]] = [slots[j], slots[i]];
-  }
-  recent.forEach((st, i) => {
+  // street layering: all stickers (cap 80), oldest first so newest paste on top
+  const all = [...stickers].filter(st => st.sticker)
+    .sort((a,b) => String(a.created_at || a.date || '').localeCompare(String(b.created_at || b.date || '')))
+    .slice(-80);
+  all.forEach((st, i) => {
     let h = 2166136261; const key = String(st.id || i);
     for (let c = 0; c < key.length; c++) { h ^= key.charCodeAt(c); h = Math.imul(h, 16777619); }
     const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13; return ((h >>> 0) % 10000) / 10000; };
-    const slot = slots[i];
-    const col = slot % cols, row = Math.floor(slot / cols);
-    const cellW = 100 / cols, cellH = 100 / rows;
-    const cx = (col + 0.5) * cellW + (rnd() - 0.5) * cellW * 0.36;
-    const cy = (row + 0.5) * cellH + (rnd() - 0.5) * cellH * 0.36;
     const img = document.createElement('img');
     img.src = st.sticker; img.alt = '';
     if (isUnopened(st)) img.className = 'unopened';
-    const wPct = Math.min(cellW, 34) * (0.92 + rnd() * 0.22);
-    img.style.width = wPct + '%'; img.style.height = 'auto';
-    img.style.left = Math.max(wPct / 2, Math.min(100 - wPct / 2, cx)) + '%';
-    img.style.top = Math.max(6, Math.min(94, cy)) + '%';
-    img.style.transform = 'translate(-50%,-50%) rotate(' + Math.round(-16 + rnd() * 32) + 'deg)';
-    img.style.zIndex = String(recent.length - i);
+    const size = Math.round(76 + rnd() * 52);
+    img.style.width = size + 'px'; img.style.height = 'auto';
+    img.style.left = (2 + rnd() * 76) + '%';
+    img.style.top = (rnd() * 78) + '%';
+    img.style.transform = 'rotate(' + Math.round(-20 + rnd() * 40) + 'deg)';
+    img.style.zIndex = String(i + 1);
     img.onclick = () => openDetail(st.id);
     area.appendChild(img);
   });
