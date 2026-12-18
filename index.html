@@ -335,9 +335,11 @@ function daysLeft(){const t=new Date(2027,2,26),n=new Date();n.setHours(0,0,0,0)
 function nav(){const items=[["goals","goals"],["savings","savings"],["luggage","luggage"],["play","play"]];
  $("#nav").className=view==="achievements"?"darknav":"";
  $("#nav").innerHTML=`<button class="home-sq" data-go="home" aria-label="home"><i></i></button>`+items.map(x=>`<button data-go="${x[0]}" class="${view===x[0]||(x[0]==="savings"&&view==="spending")||(x[0]==="luggage"&&(view==="shopping"||view==="packing"))||(x[0]==="play"&&(view==="detail"||view==="favorites"))?"on":""}">${x[1]}</button>`).join("")}
-function render(){nav();const app=$("#app");app.className=view==="achievements"?"dark":"";
+let lastView=null;
+function render(){const y=window.scrollY,same=view===lastView;lastView=view;
+ nav();const app=$("#app");app.className=view==="achievements"?"dark":"";
  ({home:vHome,goals:vGoals,savings:vSavings,spending:vSpending,luggage:()=>vLuggage(false),shopping:()=>vLuggage(true),packing:vPacking,play:vPlay,detail:vDetail,favorites:vFavs,achievements:vAch,calendar:vCalendar}[view]||vHome)();
- window.scrollTo(0,0)}
+ window.scrollTo(0,same?y:0)}
 function vHome(){const ns=nextStep(),done=allSteps().filter(s=>s.done).length,total=allSteps().length;
  $("#app").innerHTML=`<div class="coord">-33.8688, 151.2093</div>
  <div class="sentence">i am going<br>to sydney.</div>
