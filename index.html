@@ -296,6 +296,19 @@ if(!S.added20261218){S.added20261218=true;
  add("leave","if no grant by march, apply for an eta","3月までに許可がなければETAを申請する","2027-03-15");
  add("over there","check the rsa certificate","RSA（酒類取扱資格）を調べる","2027-03-20");
  save()}
+if(!S.added20261218b){S.added20261218b=true;
+ if(!S.goals.some(g=>g.en.includes("learn at the cafe"))){
+  const st=(en,jp,ideal)=>({id:uid(),en,jp,ideal,done:false,date:""});
+  S.goals.push({id:uid(),en:"learn at the cafe",jp:"カフェで覚える",ideal:"2027-03-15",steps:[
+   st("dial in the espresso","エスプレッソの調整を覚える","2027-01-31"),
+   st("steam milk: flat white / latte / cappuccino","ミルクの泡の作り分け","2027-02-10"),
+   st("pour a heart, tulip, rosetta","ラテアート（ハート・チューリップ・ロゼッタ）","2027-02-20"),
+   st("handle the rush","忙しい時間の回し方","2027-02-28"),
+   st("learn australian drinks","ロングブラック・ピッコロ・マジック","2027-03-05"),
+   st("steam oat / soy / almond milk","代替ミルクの泡立て","2027-03-10"),
+   st("clean the machine and grinder","マシンとグラインダーの掃除","2027-03-15"),
+   st("taste and describe the shot","味見して言葉にできるようにする","2027-03-15")]});
+  save()}}
 let view="home",detailIdx=null,spendFilter=null,moneyForm=null,askStep=null;
 function go(v){view=v;render()}
 const allSteps=()=>S.goals.flatMap(g=>g.steps.map(s=>({...s,goal:g})));
