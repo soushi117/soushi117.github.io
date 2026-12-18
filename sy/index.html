@@ -623,9 +623,41 @@ async function ensureSegmenter() {
   return segmenter;
 }
 $('add').onclick = () => { if (!placingId) $('file').click(); };
+/* camera captures via the file picker carry no EXIF GPS on iOS: fall back to
+   the phone's current location. Started as soon as the file is chosen (in
+   parallel with cutout/writing) and only awaited when placing, so it never
+   blocks the flow. Denied/timeout resolves null -> centre + drag-place. */
+let geoPromise = null;
+function requestGeo() {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    try {
+      navigator.geolocation.getCurrentPosition(
+        pos => finish({lat: pos.coords.latitude, lng: pos.coords.longitude}),
+        () => finish(null),
+        {enableHighAccuracy: true, timeout: 8000, maximumAge: 60000});
+    } catch (e) { finish(null); }
+    setTimeout(() => finish(null), 8500); /* permission prompt left unanswered */
+  });
+}
 $('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   currentFile = f;
+  geoPromise = null;
+  /* only a just-taken photo should inherit the current location; an old
+     library photo without GPS keeps the drag-into-place flow */
+  const justTaken = Math.abs(Date.now() - f.lastModified) < 10 * 60 * 1000;
+  if (justTaken) {
+    geoPromise = (async () => {
+      try {
+        const g = await exifr.gps(f);
+        if (g && isFinite(g.latitude) && isFinite(g.longitude)) return null; /* EXIF wins */
+      } catch (err) {}
+      return requestGeo();
+    })();
+  }
   $('photo').onload = () => {
     const img = $('photo'), c = $('draw');
     c.width = img.clientWidth; c.height = img.clientHeight;
@@ -895,8 +927,10 @@ $('placeIt').onclick = async () => {
   try {
     const isTheme = $('themeToggle').classList.contains('on');
     const center = map ? map.getCenter() : {lat: 34.69, lng: 135.50};
-    const hadGps = !!pending.gps;
-    const place = pending.gps || center;
+    let placeGps = pending.gps;
+    if (!placeGps && geoPromise) placeGps = await geoPromise; /* camera fallback, usually already resolved */
+    const hadGps = !!placeGps;
+    const place = placeGps || center;
     const st = {
       id: (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2)),
       owner: me,
@@ -909,12 +943,6 @@ $('placeIt').onclick = async () => {
       sticker: makeSticker(isTheme).dataUrl,
       opened_by: [me]
     };
-    if (isTheme) { // one theme answer per person per day: unflag the old one
-      for (const old of stickers.filter(s => s.owner === me && s.theme_date === today)) {
-        old.theme_date = null;
-        try { await store.updateSticker(old.id, {theme_date: null}); } catch (e) { console.error(e); }
-      }
-    }
     const saved = await store.insertSticker(st);
     stickers.push(saved);
     pending = null;
