@@ -279,6 +279,23 @@ function seed(){return{
 let S;
 try{S=JSON.parse(localStorage.getItem("sydney-prep-v1"))||seed()}catch(e){S=seed()}
 const save=()=>{try{localStorage.setItem("sydney-prep-v1",JSON.stringify(S))}catch(e){}};
+if(!S.added20261218){S.added20261218=true;
+ const add=(match,en,jp,ideal)=>{const g=S.goals.find(x=>x.en.includes(match));if(!g)return;
+  if(g.steps.some(s=>s.en===en))return;
+  const st={id:uid(),en,jp,ideal,done:false,date:""};
+  const i=g.steps.findIndex(s=>s.ideal&&s.ideal>ideal);
+  if(i<0)g.steps.push(st);else g.steps.splice(i,0,st)};
+ add("collect","check the mufg card arrives","MUFGのカード到着を確認する","2026-12-28");
+ add("collect","turn on overseas use and 3d secure","海外利用と3Dセキュアを有効にする","2026-12-29");
+ add("visa","prepare a passport scan","パスポートのスキャンを用意する","2026-12-21");
+ add("leave","tell the cafe the leaving date","カフェに退職日を伝える","2027-02-01");
+ add("leave","prepare an english resume","英語の履歴書を用意する","2027-02-20");
+ add("leave","get a wise card","Wiseカードを用意する","2027-03-01");
+ add("leave","sort out phone plan and subscriptions","携帯プランとサブスクを整理する","2027-03-05");
+ add("leave","city hall: move-out, insurance, pension","市役所の手続き（転出・国保・年金）","2027-03-15");
+ add("leave","if no grant by march, apply for an eta","3月までに許可がなければETAを申請する","2027-03-15");
+ add("over there","check the rsa certificate","RSA（酒類取扱資格）を調べる","2027-03-20");
+ save()}
 let view="home",detailIdx=null,spendFilter=null,moneyForm=null,askStep=null;
 function go(v){view=v;render()}
 const allSteps=()=>S.goals.flatMap(g=>g.steps.map(s=>({...s,goal:g})));
