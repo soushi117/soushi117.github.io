@@ -528,7 +528,28 @@ function placeLabel(st) {
   const near = (lat, lng) => Math.abs(st.lat - lat) < 1.2 && Math.abs(st.lng - lng) < 1.2;
   if (near(34.69, 135.50)) return 'osaka';
   if (near(-33.87, 151.21)) return 'sydney';
-  return st.lat.toFixed(2) + ', ' + st.lng.toFixed(2);
+  return '';
+}
+/* district-level place name for where the sticker sits, via OpenStreetMap
+   reverse geocoding; cached on the phone so each spot is looked up once */
+async function districtLabel(st) {
+  const key = st.lat.toFixed(4) + ',' + st.lng.toFixed(4);
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem('styn-places') || '{}'); } catch (e) {}
+  if (cache[key]) return cache[key];
+  const url = 'https://nominatim.openstreetmap.org/reverse?lat=' + st.lat + '&lon=' + st.lng + '&format=jsonv2&zoom=14&accept-language=en';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('geocode ' + res.status);
+  const a = (await res.json()).address || {};
+  const clean = s => (s || '').replace(/ Prefecture$/, '').toLowerCase();
+  const district = clean(a.suburb || a.city_district || a.quarter || a.neighbourhood || a.town || a.village);
+  const city = clean(a.city || a.town || a.village || a.state || a.province);
+  const label = [district, city].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  if (label) {
+    cache[key] = label;
+    try { localStorage.setItem('styn-places', JSON.stringify(cache)); } catch (e) {}
+  }
+  return label;
 }
 async function openDetail(id) {
   const st = stickers.find(s => s.id === id);
@@ -536,7 +557,11 @@ async function openDetail(id) {
   detailId = id;
   detailReturn = $('daylist').classList.contains('open') ? 'daylist' : ($('entrance').classList.contains('open') ? 'entrance' : 'mapScreen');
   $('detailDate').textContent = st.date.replaceAll('-', '.');
-  $('detailMeta').textContent = placeLabel(st) + (st.theme_date ? ' / ' + themeFor(st.theme_date) : '') + ' / ' + st.owner;
+  const themePart = st.theme_date ? ' / ' + themeFor(st.theme_date) : '';
+  $('detailMeta').textContent = placeLabel(st) + themePart;
+  districtLabel(st).then(label => {
+    if (label && detailId === st.id) $('detailMeta').textContent = label + themePart;
+  }).catch(() => {});
   $('detailPhoto').src = st.photo;
   $('detailText').textContent = st.text || '';
   $('detailDelete').style.display = st.owner === me ? 'block' : 'none';
