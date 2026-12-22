@@ -5,9 +5,8 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { /* plain-text payload */ }
-  const title = data.title || 'styn';
+  const title = data.body || 'a new sticker is waiting';
   const options = {
-    body: data.body || 'a new sticker is waiting',
     tag: 'styn-sticker',
     renotify: true,
     data: { url: data.url || '/sy/' }
