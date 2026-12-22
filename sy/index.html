@@ -533,7 +533,7 @@ function placeLabel(st) {
 /* district-level place name for where the sticker sits, via OpenStreetMap
    reverse geocoding; cached on the phone so each spot is looked up once */
 async function districtLabel(st) {
-  const key = st.lat.toFixed(4) + ',' + st.lng.toFixed(4);
+  const key = 'city:' + st.lat.toFixed(4) + ',' + st.lng.toFixed(4);
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem('styn-places') || '{}'); } catch (e) {}
   if (cache[key]) return cache[key];
@@ -542,9 +542,9 @@ async function districtLabel(st) {
   if (!res.ok) throw new Error('geocode ' + res.status);
   const a = (await res.json()).address || {};
   const clean = s => (s || '').replace(/ Prefecture$/, '').toLowerCase();
-  const district = clean(a.suburb || a.city_district || a.quarter || a.neighbourhood || a.town || a.village);
-  const city = clean(a.city || a.town || a.village || a.state || a.province);
-  const label = [district, city].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
+  const city = clean(a.city || a.town || a.village || a.suburb || a.city_district);
+  const region = clean(a.province);
+  const label = [city, region].filter((v, i, arr) => v && arr.indexOf(v) === i).join(', ');
   if (label) {
     cache[key] = label;
     try { localStorage.setItem('styn-places', JSON.stringify(cache)); } catch (e) {}
