@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="tuner">
+<title>tuner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='black'/%3E%3Cline x1='50' y1='15' x2='50' y2='70' stroke='%2333d17a' stroke-width='6'/%3E%3Ccircle cx='50' cy='78' r='7' fill='white'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff;
+    font-family: -apple-system, "Hiragino Sans", sans-serif; }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+    min-height: 100dvh; user-select: none; -webkit-user-select: none; }
+  .modes { display: flex; gap: 8px; justify-content: center; padding-top: 18px; }
+  .modes button { background: none; border: 1px solid #444; color: #999; font-size: 15px;
+    padding: 8px 22px; border-radius: 999px; }
+  .modes button.on { background: #fff; color: #000; border-color: #fff; font-weight: 600; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #note { font-size: 34vw; line-height: 1; font-weight: 700; letter-spacing: -0.02em; color: #333;
+    transition: color .15s; min-height: 1em; }
+  #note.live { color: #fff; }
+  #note.intune { color: #33d17a; }
+  #status { font-size: 17px; color: #999; height: 24px; margin-top: 6px; }
+  #status.intune { color: #33d17a; font-weight: 600; }
+  .meterwrap { width: 100%; max-width: 520px; margin: 34px auto 0; }
+  .meter { position: relative; height: 56px; }
+  .track { position: absolute; left: 0; right: 0; top: 26px; height: 2px; background: #333; }
+  .zone { position: absolute; top: 18px; height: 18px; background: rgba(51,209,122,.25);
+    left: 45%; width: 10%; border-radius: 3px; }
+  .tick { position: absolute; top: 20px; width: 1px; height: 14px; background: #555; }
+  .tick.c { top: 14px; height: 26px; background: #888; }
+  #needle { position: absolute; top: 2px; left: 50%; width: 3px; height: 50px; background: #fff;
+    border-radius: 2px; transform: translateX(-50%); opacity: .25; transition: left .07s linear, background .15s, opacity .2s; }
+  #needle.live { opacity: 1; }
+  #needle.intune { background: #33d17a; }
+  .scalelabels { display: flex; justify-content: space-between; color: #555; font-size: 12px; margin-top: 2px; }
+  #cents { text-align: center; color: #666; font-size: 14px; height: 20px; margin-top: 8px;
+    font-variant-numeric: tabular-nums; }
+  .strings { display: flex; gap: 8px; padding: 18px 0 26px; }
+  .strings button { flex: 1; background: #161616; border: 1px solid #2c2c2c; color: #ccc;
+    font-size: 19px; font-weight: 600; padding: 16px 0 12px; border-radius: 14px; }
+  .strings button small { display: block; font-size: 11px; font-weight: 400; color: #666; margin-top: 3px; }
+  .strings button.heard { border-color: #fff; color: #fff; }
+  .strings button.intune { border-color: #33d17a; color: #33d17a; }
+  .strings button:active { background: #262626; }
+  #start { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex;
+    flex-direction: column; align-items: center; justify-content: center; gap: 18px; z-index: 10; padding: 30px; }
+  #start button { background: #fff; color: #000; border: none; font-size: 18px; font-weight: 600;
+    padding: 16px 40px; border-radius: 999px; }
+  #start p { color: #999; font-size: 14px; text-align: center; line-height: 1.7; margin: 0; }
+  #start.hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="modes">
+    <button id="mode-std" class="on">標準</button>
+    <button id="mode-half">半音下げ</button>
+  </div>
+
+  <div class="center">
+    <div id="note">–</div>
+    <div id="status">弦を鳴らしてね</div>
+    <div class="meterwrap">
+      <div class="meter">
+        <div class="track"></div>
+        <div class="zone"></div>
+        <div class="tick" style="left:0%"></div>
+        <div class="tick" style="left:25%"></div>
+        <div class="tick c" style="left:50%"></div>
+        <div class="tick" style="left:75%"></div>
+        <div class="tick" style="left:100%"></div>
+        <div id="needle"></div>
+      </div>
+      <div class="scalelabels"><span>低い</span><span>高い</span></div>
+      <div id="cents"></div>
+    </div>
+  </div>
+
+  <div class="strings" id="strings"></div>
+
+  <div id="start">
+    <button id="startbtn">マイクを開始</button>
+    <p id="startmsg">弦の音をマイクで拾って判定するよ。<br>下の弦ボタンを押すと基準音が鳴る。</p>
+  </div>
+
+<script>
+"use strict";
+const MODES = {
+  std:  { names: ["E","A","D","G","B","E"],          midi: [40,45,50,55,59,64] },
+  half: { names: ["E♭","A♭","D♭","G♭","B♭","E♭"], midi: [39,44,49,54,58,63] }
+};
+const freqOf = m => 440 * Math.pow(2, (m - 69) / 12);
+
+let mode = localStorage.getItem("tuner-mode") === "half" ? "half" : "std";
+let audioCtx = null, analyser = null, suppressUntil = 0, lastHeard = 0;
+let recent = [];
+
+const $ = id => document.getElementById(id);
+const noteEl = $("note"), statusEl = $("status"), needleEl = $("needle"), centsEl = $("cents");
+
+function renderStrings() {
+  const box = $("strings");
+  box.innerHTML = "";
+  MODES[mode].names.forEach((name, i) => {
+    const b = document.createElement("button");
+    b.innerHTML = name + "<small>" + (6 - i) + "弦</small>";
+    b.dataset.i = i;
+    b.addEventListener("click", () => playRef(i));
+    box.appendChild(b);
+  });
+  $("mode-std").classList.toggle("on", mode === "std");
+  $("mode-half").classList.toggle("on", mode === "half");
+}
+function setMode(m) {
+  mode = m;
+  localStorage.setItem("tuner-mode", m);
+  recent = [];
+  renderStrings();
+  showIdle();
+}
+$("mode-std").addEventListener("click", () => setMode("std"));
+$("mode-half").addEventListener("click", () => setMode("half"));
+
+function ensureCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function playRef(i) {
+  const ctx = ensureCtx();
+  const f = freqOf(MODES[mode].midi[i]);
+  const t = ctx.currentTime;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(0.28, t + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+  gain.connect(ctx.destination);
+  [[f, 1], [f * 2, 0.35], [f * 3, 0.12]].forEach(([fr, a]) => {
+    const o = ctx.createOscillator();
+    o.type = "sine"; o.frequency.value = fr;
+    const g = ctx.createGain(); g.gain.value = a;
+    o.connect(g); g.connect(gain);
+    o.start(t); o.stop(t + 2.5);
+  });
+  suppressUntil = performance.now() + 2600;
+  markString(i, false);
+}
+
+// YIN pitch detection. Returns frequency in Hz, or -1.
+function yin(buf, sampleRate) {
+  const W = 2048;
+  let rms = 0;
+  for (let i = 0; i < W; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / W);
+  if (rms < 0.008) return -1;
+
+  const tauMin = Math.floor(sampleRate / 400);
+  const tauMax = Math.min(Math.ceil(sampleRate / 60), buf.length - W - 1);
+  const d = new Float32Array(tauMax + 1);
+  for (let tau = 1; tau <= tauMax; tau++) {
+    let sum = 0;
+    for (let j = 0; j < W; j++) {
+      const diff = buf[j] - buf[j + tau];
+      sum += diff * diff;
+    }
+    d[tau] = sum;
+  }
+  // cumulative mean normalized difference
+  const cmnd = new Float32Array(tauMax + 1);
+  cmnd[0] = 1;
+  let running = 0;
+  for (let tau = 1; tau <= tauMax; tau++) {
+    running += d[tau];
+    cmnd[tau] = running === 0 ? 1 : d[tau] * tau / running;
+  }
+  let tau = -1;
+  for (let t = tauMin; t <= tauMax; t++) {
+    if (cmnd[t] < 0.12) {
+      while (t + 1 <= tauMax && cmnd[t + 1] < cmnd[t]) t++;
+      tau = t;
+      break;
+    }
+  }
+  if (tau === -1) return -1;
+  // parabolic interpolation
+  let shift = 0;
+  if (tau > 0 && tau < tauMax) {
+    const a = cmnd[tau - 1], b = cmnd[tau], c = cmnd[tau + 1];
+    const denom = a + c - 2 * b;
+    if (denom !== 0) shift = 0.5 * (a - c) / denom;
+  }
+  return sampleRate / (tau + shift);
+}
+
+function markString(idx, intune) {
+  document.querySelectorAll("#strings button").forEach(b => {
+    const on = Number(b.dataset.i) === idx;
+    b.classList.toggle("heard", on && !intune);
+    b.classList.toggle("intune", on && intune);
+  });
+}
+
+function showIdle() {
+  noteEl.textContent = "–";
+  noteEl.className = "";
+  statusEl.textContent = "弦を鳴らしてね";
+  statusEl.className = "";
+  needleEl.className = "";
+  needleEl.style.left = "50%";
+  centsEl.textContent = "";
+  markString(-1, false);
+}
+
+function showFreq(freq) {
+  const targets = MODES[mode].midi.map(freqOf);
+  let best = 0, bestCents = Infinity;
+  targets.forEach((t, i) => {
+    const c = 1200 * Math.log2(freq / t);
+    if (Math.abs(c) < Math.abs(bestCents)) { bestCents = c; best = i; }
+  });
+  if (Math.abs(bestCents) > 160) { showIdle(); return; }
+  const intune = Math.abs(bestCents) <= 5;
+  noteEl.textContent = MODES[mode].names[best];
+  noteEl.className = intune ? "intune" : "live";
+  statusEl.textContent = intune ? "合ってる" :
+    bestCents < 0 ? "低い（締める）" : "高い（緩める）";
+  statusEl.className = intune ? "intune" : "";
+  const clamped = Math.max(-50, Math.min(50, bestCents));
+  needleEl.style.left = (50 + clamped) + "%";
+  needleEl.className = intune ? "live intune" : "live";
+  centsEl.textContent = (bestCents > 0 ? "+" : "") + Math.round(bestCents) + " cents";
+  markString(best, intune);
+}
+
+async function startMic() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+    const ctx = ensureCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 8192;
+    src.connect(analyser);
+    $("start").classList.add("hidden");
+    if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+    const buf = new Float32Array(analyser.fftSize);
+    setInterval(() => {
+      if (performance.now() < suppressUntil) return;
+      analyser.getFloatTimeDomainData(buf);
+      const f = yin(buf, ctx.sampleRate);
+      const now = performance.now();
+      if (f > 0) {
+        recent.push(f);
+        if (recent.length > 4) recent.shift();
+        const sorted = [...recent].sort((a, b) => a - b);
+        showFreq(sorted[Math.floor(sorted.length / 2)]);
+        lastHeard = now;
+      } else if (now - lastHeard > 1400) {
+        recent = [];
+        showIdle();
+      }
+    }, 80);
+  } catch (e) {
+    $("startmsg").textContent = "マイクが使えなかった。ブラウザの設定でマイクを許可して、もう一度押してね。";
+  }
+}
+$("startbtn").addEventListener("click", startMic);
+
+renderStrings();
+</script>
+</body>
+</html>
